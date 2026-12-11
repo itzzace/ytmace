@@ -23,7 +23,7 @@ News, test builds and giveaways: [Telegram](https://t.me/ytkace)
 - **iOS:** 17.0 and newer
 - **Architecture:** arm64
 - **YouTube Music:** 9.49
-- **YTMACE:** 0.1.0
+- **YTMACE:** 0.1.1
 
 ## Install
 
