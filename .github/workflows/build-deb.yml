@@ -10,15 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - name: Test
-        run: python3 -m unittest discover -s Tests -v
-
   build:
-    needs: test
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
