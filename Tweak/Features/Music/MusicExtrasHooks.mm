@@ -138,6 +138,21 @@ static UIView *YTMACEFindViewOfClass(UIView *root, NSString *name) {
     return nil;
 }
 
+// The Up next / Lyrics panel slides up without the player laying out again,
+// so the tabs' own layout (it runs as the panel grows) hides the bar.
+static IMP OriginalTabsLayout;
+static void YTMACETabsLayout(UIView *self, SEL _cmd) {
+    if (OriginalTabsLayout != NULL) ((void (*)(id, SEL))OriginalTabsLayout)(self, _cmd);
+    for (UIView *watch = self.superview; watch != nil; watch = watch.superview) {
+        UIView *bar = objc_getAssociatedObject(watch, YTMACEVolumeBarAssociation);
+        if (bar == nil) continue;
+        CGRect tabFrame = [self convertRect:self.bounds toView:watch];
+        if (CGRectGetMinY(tabFrame) < CGRectGetHeight(watch.bounds) * 0.75) bar.hidden = YES;
+        else [watch setNeedsLayout];
+        return;
+    }
+}
+
 static IMP OriginalWatchLayout;
 static void YTMACEWatchLayout(UIView *self, SEL _cmd) {
     if (OriginalWatchLayout != NULL) ((void (*)(id, SEL))OriginalWatchLayout)(self, _cmd);
@@ -150,6 +165,11 @@ static void YTMACEWatchLayout(UIView *self, SEL _cmd) {
     UIView *tabs = [self respondsToSelector:tabGetter] ? ((id (*)(id, SEL))objc_msgSend)(self, tabGetter) : nil;
     BOOL expanded = [self respondsToSelector:@selector(isExpanded)] &&
         ((BOOL (*)(id, SEL))objc_msgSend)(self, @selector(isExpanded));
+    if ([tabs isKindOfClass:UIView.class] && OriginalTabsLayout == NULL) {
+        BOOL hooked = YTMACEInstallInstanceHook(NSStringFromClass(object_getClass(tabs)), @"layoutSubviews",
+                                                (IMP)YTMACETabsLayout, &OriginalTabsLayout);
+        YTMACEDownloadLog(@"music", @"volume bar tabs %@ hook=%d", NSStringFromClass(object_getClass(tabs)), hooked);
+    }
     if (bar == nil) {
         bar = YTMACEMakeVolumeBar();
         objc_setAssociatedObject(self, YTMACEVolumeBarAssociation, bar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -165,6 +185,8 @@ static void YTMACEWatchLayout(UIView *self, SEL _cmd) {
     // The tabs slide up into a full panel (Up next, Lyrics); hide the bar
     // as soon as they leave the bottom of the player.
     if (show && CGRectGetMinY(tabFrame) < CGRectGetHeight(self.bounds) * 0.75) show = NO;
+    // With a full panel open the tabs sit off the bottom of the player.
+    if (show && CGRectGetMinY(tabFrame) >= CGRectGetHeight(self.bounds) - 1.0) show = NO;
     bar.hidden = !show;
     if (!show) return;
     CGFloat height = 34.0;

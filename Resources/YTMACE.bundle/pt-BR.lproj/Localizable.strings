@@ -1321,3 +1321,8 @@
 "Skip the non-music parts of music videos" = "Pular as partes sem música dos videoclipes";
 "1 item added to %@." = "1 item adicionado a %@.";
 "Add audio, video, artwork, or subtitles." = "Adicione áudio, vídeo, capas ou legendas.";
+"Select songs" = "Selecionar músicas";
+"Downloaded %lu songs" = "%lu músicas baixadas";
+"Downloaded %lu songs, %lu unavailable" = "%lu músicas baixadas, %lu indisponíveis";
+"No songs selected" = "Nenhuma música selecionada";
+"Preparing %lu songs" = "Preparando %lu músicas";

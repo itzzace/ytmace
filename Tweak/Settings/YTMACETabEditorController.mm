@@ -101,9 +101,7 @@ static NSString *YTMACEPlaylistIDFromText(NSString *text) {
 @implementation YTMACETabEditorController
 
 - (NSArray<NSString *> *)mainRows {
-    NSMutableArray<NSString *> *rows = [@[@"labels", @"shorts", @"frosted"] mutableCopy];
-    // The Duo's own tab bar is only offered on an iPhone Duo.
-    if (DUOIsDuo()) [rows insertObject:@"duo" atIndex:0];
+    NSMutableArray<NSString *> *rows = [@[@"labels", @"frosted"] mutableCopy];
     [rows addObject:@"tint"];
     [rows addObject:@"tintColor"];
     return rows;

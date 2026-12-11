@@ -13,6 +13,12 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
+// YouTube Music says songs where YouTube says videos.
+static BOOL YTMACEPlaylistIsMusicApp(void) {
+    return [NSBundle.mainBundle.bundleIdentifier containsString:@"youtubemusic"];
+}
+
+
 static NSString *const YTMACEPlaylistDownloadKey =
     @"YTMACE.Preference.Downloads.PlaylistEnabled";
 static NSInteger const YTMACEPlaylistButtonTag = 0x59544B50;
@@ -142,7 +148,7 @@ static UIImage *YTMACEPlaylistPlaceholderImage(void) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = YTMACELocalized(@"Select videos");
+    self.title = YTMACELocalized(YTMACEPlaylistIsMusicApp() ? @"Select songs" : @"Select videos");
     self.tableView.allowsMultipleSelection = YES;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
         initWithTitle:YTMACELocalized(@"Done")
@@ -320,9 +326,9 @@ static void YTMACERunPlaylistQueue(NSArray<NSDictionary *> *queue,
             (unsigned long)started, (unsigned long)failed);
         NSString *message = failed == 0
             ? [NSString stringWithFormat:
-                YTMACELocalized(@"Downloaded %lu videos"), (unsigned long)started]
+                YTMACELocalized(YTMACEPlaylistIsMusicApp() ? @"Downloaded %lu songs" : @"Downloaded %lu videos"), (unsigned long)started]
             : [NSString stringWithFormat:
-                YTMACELocalized(@"Downloaded %lu videos, %lu unavailable"),
+                YTMACELocalized(YTMACEPlaylistIsMusicApp() ? @"Downloaded %lu songs, %lu unavailable" : @"Downloaded %lu videos, %lu unavailable"),
                 (unsigned long)started, (unsigned long)failed];
         if (started == 0 && failed != 0) {
             YTMACEDiscardRestoredRequest();
@@ -375,7 +381,7 @@ static void YTMACEStartPlaylistDownload(NSArray<NSDictionary *> *items,
         }
     }
     if (picked.count == 0) {
-        YTMACEShowNotice(YTMACELocalized(@"No videos selected"));
+        YTMACEShowNotice(YTMACELocalized(YTMACEPlaylistIsMusicApp() ? @"No songs selected" : @"No videos selected"));
         return;
     }
     // Downloading a playlist again only fetches what isn't saved yet in
@@ -410,7 +416,7 @@ static void YTMACEStartPlaylistDownload(NSArray<NSDictionary *> *items,
                                       then:^(BOOL savesToPhotos,
                                              BOOL sharesFile) {
             YTMACEShowNotice([NSString stringWithFormat:
-                YTMACELocalized(@"Preparing %lu videos"),
+                YTMACELocalized(YTMACEPlaylistIsMusicApp() ? @"Preparing %lu songs" : @"Preparing %lu videos"),
                 (unsigned long)queue.count]);
             if (!sharesFile && !savesToPhotos && [group[@"id"] length] != 0) {
                 [YTMACEDownloadPlaylistStore.sharedStore
@@ -660,6 +666,14 @@ static NSString *YTMACEPlaylistClientVersion(void) {
 
 static NSString *YTMACELastFetchedPlaylistTitle;
 
+// Music album pages are titled "Album - Name" (the request asks for English).
+static NSString *YTMACEPlaylistTitleWithoutKind(NSString *title) {
+    for (NSString *kind in @[@"Album - ", @"EP - ", @"Single - "]) {
+        if ([title hasPrefix:kind] && title.length > kind.length) return [title substringFromIndex:kind.length];
+    }
+    return title;
+}
+
 static NSString *YTMACEPlaylistTitleInJSON(NSDictionary *json) {
     id value = json[@"metadata"][@"playlistMetadataRenderer"][@"title"];
     if ([value isKindOfClass:NSString.class] && [value length] != 0) return value;
@@ -734,7 +748,7 @@ static NSArray<NSDictionary *> *YTMACEFetchPlaylistPages(NSString *playlistID, N
             break;
         }
         if (page == 0) {
-            NSString *found = YTMACEPlaylistTitleInJSON(json);
+            NSString *found = YTMACEPlaylistTitleWithoutKind(YTMACEPlaylistTitleInJSON(json));
             if (found.length != 0) YTMACELastFetchedPlaylistTitle = found;
             YTMACEDownloadLog(@"playlist", @"title %@ keys=%@", found ?: @"-",
                               [[json allKeys] componentsJoinedByString:@","]);
@@ -829,7 +843,7 @@ static void YTMACEShowVideoListMenu(UIView *source, NSArray<NSDictionary *> *ite
                 });
         }]];
     [actions addObject:[coordinator nativeSheetAction:
-        YTMACELocalized(@"Select videos") icon:@"doc.on.doc" handler:^{
+        YTMACELocalized(YTMACEPlaylistIsMusicApp() ? @"Select songs" : @"Select videos") icon:@"doc.on.doc" handler:^{
             YTMACEPlaylistPickerController *picker =
                 [[YTMACEPlaylistPickerController alloc]
                     initWithStyle:UITableViewStylePlain];
@@ -840,7 +854,7 @@ static void YTMACEShowVideoListMenu(UIView *source, NSArray<NSDictionary *> *ite
             }
             picker.onDone = ^(NSSet<NSString *> *selection) {
                 if (selection.count == 0) {
-                    YTMACEShowNotice(YTMACELocalized(@"No videos selected"));
+                    YTMACEShowNotice(YTMACELocalized(YTMACEPlaylistIsMusicApp() ? @"No songs selected" : @"No videos selected"));
                     return;
                 }
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
@@ -855,7 +869,7 @@ static void YTMACEShowVideoListMenu(UIView *source, NSArray<NSDictionary *> *ite
                                                       completion:nil];
         }]];
     [coordinator presentPlaylistSheetWithTitle:title
-        subtitle:[NSString stringWithFormat:YTMACELocalized(@"%lu videos"),
+        subtitle:[NSString stringWithFormat:YTMACELocalized(YTMACEPlaylistIsMusicApp() ? @"%lu songs" : @"%lu videos"),
             (unsigned long)items.count]
         sourceView:YTMACESheetAnchorForView(source)
         actions:actions];
@@ -905,7 +919,7 @@ void YTMACEPresentVideoListDownloadMenu(NSArray<NSDictionary *> *items,
         [list addObject:copy];
     }
     if (list.count == 0) {
-        YTMACEShowNotice(YTMACELocalized(@"No videos selected"));
+        YTMACEShowNotice(YTMACELocalized(YTMACEPlaylistIsMusicApp() ? @"No songs selected" : @"No videos selected"));
         return;
     }
     YTMACEShowVideoListMenu(source, list, title, title,

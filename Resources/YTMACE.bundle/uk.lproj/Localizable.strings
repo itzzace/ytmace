@@ -1320,3 +1320,8 @@
 "Skip the non-music parts of music videos" = "Пропускати немузичні частини кліпів";
 "1 item added to %@." = "1 елемент додано до %@.";
 "Add audio, video, artwork, or subtitles." = "Додайте аудіо, відео, обкладинки або субтитри.";
+"Select songs" = "Вибрати пісні";
+"Downloaded %lu songs" = "Завантажено пісень: %lu";
+"Downloaded %lu songs, %lu unavailable" = "Завантажено пісень: %lu, недоступно: %lu";
+"No songs selected" = "Пісні не вибрано";
+"Preparing %lu songs" = "Підготовка пісень: %lu";

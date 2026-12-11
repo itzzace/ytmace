@@ -1380,3 +1380,8 @@ This requires a YouTube restart to take effect.";
 "Skip the non-music parts of music videos" = "Skip the non-music parts of music videos";
 "1 item added to %@." = "1 item added to %@.";
 "Add audio, video, artwork, or subtitles." = "Add audio, video, artwork, or subtitles.";
+"Select songs" = "Select songs";
+"Downloaded %lu songs" = "Downloaded %lu songs";
+"Downloaded %lu songs, %lu unavailable" = "Downloaded %lu songs, %lu unavailable";
+"No songs selected" = "No songs selected";
+"Preparing %lu songs" = "Preparing %lu songs";

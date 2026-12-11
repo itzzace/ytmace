@@ -1363,3 +1363,8 @@ Richiede il riavvio di YouTube.";
 "Skip the non-music parts of music videos" = "Salta le parti non musicali dei video musicali";
 "1 item added to %@." = "1 elemento aggiunto a %@.";
 "Add audio, video, artwork, or subtitles." = "Aggiungi audio, video, copertine o sottotitoli.";
+"Select songs" = "Seleziona brani";
+"Downloaded %lu songs" = "%lu brani scaricati";
+"Downloaded %lu songs, %lu unavailable" = "%lu brani scaricati, %lu non disponibili";
+"No songs selected" = "Nessun brano selezionato";
+"Preparing %lu songs" = "Preparazione di %lu brani";

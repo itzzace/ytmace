@@ -298,6 +298,56 @@ static void YTMACEShowMenuForDownloads(id self, SEL _cmd, id renderer, id view, 
     ((void (*)(id, SEL, id, id, id, id))OriginalShowMenu)(self, _cmd, renderer, view, entry, responder);
 }
 
+// The album or playlist of the last page opened: its tracks all carry the
+// same playlist ID, so the most common one is the page's own.
+static NSString *YTMACEPagePlaylistID;
+
+static NSString *YTMACEMostCommonPlaylistID(NSData *data) {
+    if (data.length == 0) return nil;
+    const char *bytes = (const char *)data.bytes;
+    NSUInteger length = data.length;
+    NSCountedSet<NSString *> *found = [NSCountedSet set];
+    for (NSString *prefix in @[@"OLAK5uy_", @"VLPL", @"VLRDCLAK", @"VLOLAK5uy_"]) {
+        const char *needle = prefix.UTF8String;
+        size_t needleLength = strlen(needle);
+        const char *cursor = bytes;
+        while (cursor < bytes + length) {
+            const char *hit = (const char *)memmem(cursor, (size_t)(bytes + length - cursor), needle, needleLength);
+            if (hit == NULL) break;
+            const char *end = hit + needleLength;
+            while (end < bytes + length && (isalnum((unsigned char)*end) || *end == '_' || *end == '-')) end++;
+            if (end - hit >= 18) {
+                NSString *ID = [[NSString alloc] initWithBytes:hit length:(NSUInteger)(end - hit) encoding:NSASCIIStringEncoding];
+                if ([ID hasPrefix:@"VL"]) ID = [ID substringFromIndex:2];
+                if (ID.length) [found addObject:ID];
+            }
+            cursor = end;
+        }
+    }
+    NSString *best = nil;
+    NSUInteger bestCount = 0;
+    for (NSString *ID in found) {
+        NSUInteger count = [found countForObject:ID];
+        if (count > bestCount) { best = ID; bestCount = count; }
+    }
+    return best;
+}
+
+static IMP OriginalBrowseResponseInit;
+static id YTMACEBrowseResponseInit(id self, SEL _cmd, NSData *data, id registry, NSError **error) {
+    if (YTMACEDownloadsEnabled() && [data isKindOfClass:NSData.class]) {
+        NSString *ID = YTMACEMostCommonPlaylistID(data);
+        if (ID.length) YTMACEPagePlaylistID = ID;
+    }
+    return ((id (*)(id, SEL, id, id, NSError **))OriginalBrowseResponseInit)(self, _cmd, data, registry, error);
+}
+
+static BOOL YTMACEViewIsInPageHeader(UIView *view) {
+    Class header = NSClassFromString(@"YTMMusicElementHeaderView");
+    for (UIView *v = view; v != nil; v = v.superview) if (header != Nil && [v isKindOfClass:header]) return YES;
+    return NO;
+}
+
 static BOOL YTMACEViewIsInPlayer(UIView *view) {
     Class watch = NSClassFromString(@"YTMWatchView");
     for (UIView *v = view; v != nil; v = v.superview) if (watch != Nil && [v isKindOfClass:watch]) return YES;
@@ -328,11 +378,13 @@ static BOOL YTMACERouteCommand(id self, SEL _cmd, id command, id entry, id view,
             // the player means the song that's playing.
             CFAbsoluteTime menuAge = CFAbsoluteTimeGetCurrent() - YTMACEMenuShownAt;
             BOOL menuHasTarget = YTMACEMenuVideoID.length || YTMACEMenuPlaylistID.length;
-            BOOL fromMenu = menuHasTarget && (menuAge < 15.0 || (menuAge < 120.0 && !YTMACEViewIsInPlayer(source)));
-            NSString *videoID = fromMenu ? YTMACEMenuVideoID : YTMACEPlayingVideoID();
-            NSString *playlistID = fromMenu ? YTMACEMenuPlaylistID : nil;
+            // The Download button at the top of an album or playlist page.
+            BOOL fromHeader = YTMACEViewIsInPageHeader(source) && YTMACEPagePlaylistID.length;
+            BOOL fromMenu = !fromHeader && menuHasTarget && (menuAge < 15.0 || (menuAge < 120.0 && !YTMACEViewIsInPlayer(source)));
+            NSString *videoID = fromHeader ? nil : (fromMenu ? YTMACEMenuVideoID : YTMACEPlayingVideoID());
+            NSString *playlistID = fromHeader ? YTMACEPagePlaylistID : (fromMenu ? YTMACEMenuPlaylistID : nil);
             NSString *menuTitle = fromMenu ? YTMACEMenuTitle : nil;
-            YTMACEDownloadLog(@"musicdl", @"download button menu=%d video=%@ playlist=%@", fromMenu, videoID, playlistID);
+            YTMACEDownloadLog(@"musicdl", @"download button menu=%d header=%d video=%@ playlist=%@", fromMenu, fromHeader, videoID, playlistID);
             if (fromMenu) YTMACEMenuShownAt = 0;
             if (videoID.length == 0 && playlistID.length == 0) {
                 YTMACEShowNotice(YTMACELocalized(@"Download unavailable"));
@@ -349,7 +401,7 @@ static BOOL YTMACERouteCommand(id self, SEL _cmd, id command, id entry, id view,
                 void (^start)(void) = ^{
                     UIView *anchor = YTMACEDownloadAnchor(closeMenu ? nil : source);
                     // A menu for a playlist or album has no single song.
-                    if (fromMenu && playlistID.length && videoID.length == 0) YTMACEMusicDownloadPlaylist(playlistID, menuTitle, anchor);
+                    if ((fromMenu || fromHeader) && playlistID.length && videoID.length == 0) YTMACEMusicDownloadPlaylist(playlistID, menuTitle, anchor);
                     else YTMACEMusicDownloadSong(videoID, anchor);
                 };
                 if (closeMenu) [top dismissViewControllerAnimated:YES completion:start];
@@ -363,6 +415,8 @@ static BOOL YTMACERouteCommand(id self, SEL _cmd, id command, id entry, id view,
 
 void YTMACEInstallMusicDownloadHooks(void) {
     YTMACEInstallInstanceHook(@"YTQueueController", @"nowPlayingVideo", (IMP)YTMACENowPlayingVideo, &OriginalNowPlayingVideo);
+    YTMACEInstallInstanceHook(@"YTIBrowseResponse", @"initWithData:extensionRegistry:error:",
+                              (IMP)YTMACEBrowseResponseInit, &OriginalBrowseResponseInit);
     YTMACEInstallInstanceHook(@"YTAccountScopedCommandRouterImpl", @"handleCommand:entry:fromView:sender:completionBlock:",
                               (IMP)YTMACERouteCommand, &OriginalRouteCommand);
     YTMACEInstallInstanceHook(@"YTMMenuController", @"showMenuWithMenuRenderer:fromView:entry:firstResponder:",

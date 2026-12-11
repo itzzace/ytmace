@@ -1363,3 +1363,8 @@ Wird erst nach einem Neustart von YouTube wirksam.";
 "Skip the non-music parts of music videos" = "Nicht-musikalische Teile von Musikvideos überspringen";
 "1 item added to %@." = "1 Objekt zu %@ hinzugefügt.";
 "Add audio, video, artwork, or subtitles." = "Audio, Video, Cover oder Untertitel hinzufügen.";
+"Select songs" = "Songs auswählen";
+"Downloaded %lu songs" = "%lu Songs heruntergeladen";
+"Downloaded %lu songs, %lu unavailable" = "%lu Songs heruntergeladen, %lu nicht verfügbar";
+"No songs selected" = "Keine Songs ausgewählt";
+"Preparing %lu songs" = "%lu Songs werden vorbereitet";

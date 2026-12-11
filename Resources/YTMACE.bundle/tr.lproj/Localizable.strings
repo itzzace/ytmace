@@ -1363,3 +1363,8 @@ Geçerli olması için YouTube'un yeniden başlatılması gerekir.";
 "Skip the non-music parts of music videos" = "Müzik videolarının müzik dışı bölümlerini atla";
 "1 item added to %@." = "%@ bölümüne 1 öğe eklendi.";
 "Add audio, video, artwork, or subtitles." = "Ses, video, kapak görseli veya altyazı ekleyin.";
+"Select songs" = "Şarkıları seç";
+"Downloaded %lu songs" = "%lu şarkı indirildi";
+"Downloaded %lu songs, %lu unavailable" = "%lu şarkı indirildi, %lu kullanılamıyor";
+"No songs selected" = "Şarkı seçilmedi";
+"Preparing %lu songs" = "%lu şarkı hazırlanıyor";

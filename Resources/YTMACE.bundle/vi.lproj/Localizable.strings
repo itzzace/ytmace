@@ -1363,3 +1363,8 @@ Cần khởi động lại YouTube để có hiệu lực.";
 "Skip the non-music parts of music videos" = "Bỏ qua phần không phải nhạc trong video nhạc";
 "1 item added to %@." = "Đã thêm 1 mục vào %@.";
 "Add audio, video, artwork, or subtitles." = "Thêm âm thanh, video, ảnh bìa hoặc phụ đề.";
+"Select songs" = "Chọn bài hát";
+"Downloaded %lu songs" = "Đã tải xuống %lu bài hát";
+"Downloaded %lu songs, %lu unavailable" = "Đã tải xuống %lu bài hát, %lu không khả dụng";
+"No songs selected" = "Chưa chọn bài hát nào";
+"Preparing %lu songs" = "Đang chuẩn bị %lu bài hát";

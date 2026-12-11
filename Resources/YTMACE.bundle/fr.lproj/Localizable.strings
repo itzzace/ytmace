@@ -1363,3 +1363,8 @@ YouTube doit être redémarré pour que cela prenne effet.";
 "Skip the non-music parts of music videos" = "Ignorer les passages non musicaux des clips";
 "1 item added to %@." = "1 élément ajouté à %@.";
 "Add audio, video, artwork, or subtitles." = "Ajoutez de l'audio, des vidéos, des pochettes ou des sous-titres.";
+"Select songs" = "Choisir des titres";
+"Downloaded %lu songs" = "%lu titres téléchargés";
+"Downloaded %lu songs, %lu unavailable" = "%lu titres téléchargés, %lu indisponibles";
+"No songs selected" = "Aucun titre sélectionné";
+"Preparing %lu songs" = "Préparation de %lu titres";
