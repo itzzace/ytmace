@@ -307,7 +307,7 @@ static NSString *YTMACEMostCommonPlaylistID(NSData *data) {
     const char *bytes = (const char *)data.bytes;
     NSUInteger length = data.length;
     NSCountedSet<NSString *> *found = [NSCountedSet set];
-    for (NSString *prefix in @[@"OLAK5uy_", @"VLPL", @"VLRDCLAK", @"VLOLAK5uy_"]) {
+    for (NSString *prefix in @[@"OLAK5uy_", @"PL", @"RDCLAK"]) {
         const char *needle = prefix.UTF8String;
         size_t needleLength = strlen(needle);
         const char *cursor = bytes;
@@ -316,10 +316,19 @@ static NSString *YTMACEMostCommonPlaylistID(NSData *data) {
             if (hit == NULL) break;
             const char *end = hit + needleLength;
             while (end < bytes + length && (isalnum((unsigned char)*end) || *end == '_' || *end == '-')) end++;
-            if (end - hit >= 18) {
-                NSString *ID = [[NSString alloc] initWithBytes:hit length:(NSUInteger)(end - hit) encoding:NSASCIIStringEncoding];
-                if ([ID hasPrefix:@"VL"]) ID = [ID substringFromIndex:2];
-                if (ID.length) [found addObject:ID];
+            // Playlist IDs are 18 or 34 characters of mixed case; skip enum
+            // names like PLAYLIST_... that also start with PL.
+            NSUInteger idLength = (NSUInteger)(end - hit);
+            // Must start a token (a browse ID's "VL" prefix is fine).
+            BOOL starts = hit == bytes || !(isalnum((unsigned char)hit[-1]) || hit[-1] == '_' || hit[-1] == '-') ||
+                (hit - bytes >= 2 && hit[-2] == 'V' && hit[-1] == 'L' &&
+                 (hit - bytes == 2 || !isalnum((unsigned char)hit[-3])));
+            if (!starts) { cursor = end; continue; }
+            if (idLength == 18 || idLength == 34 || ([prefix isEqualToString:@"OLAK5uy_"] && idLength >= 30) ||
+                ([prefix isEqualToString:@"RDCLAK"] && idLength >= 30)) {
+                NSString *ID = [[NSString alloc] initWithBytes:hit length:idLength encoding:NSASCIIStringEncoding];
+                BOOL mixed = [ID rangeOfCharacterFromSet:NSCharacterSet.lowercaseLetterCharacterSet].location != NSNotFound;
+                if (ID.length && mixed) [found addObject:ID];
             }
             cursor = end;
         }
@@ -340,6 +349,20 @@ static id YTMACEBrowseResponseInit(id self, SEL _cmd, NSData *data, id registry,
         if (ID.length) YTMACEPagePlaylistID = ID;
     }
     return ((id (*)(id, SEL, id, id, NSError **))OriginalBrowseResponseInit)(self, _cmd, data, registry, error);
+}
+
+// A playlist page's header controller keeps its renderer, which names the
+// playlist; album headers don't, so those fall back to the page's data.
+static NSString *YTMACEHeaderPlaylistID(UIView *view) {
+    SEL rendererSelector = NSSelectorFromString(@"renderer");
+    for (UIResponder *r = view; r != nil; r = r.nextResponder) {
+        if (![r isKindOfClass:UIViewController.class] || ![r respondsToSelector:rendererSelector]) continue;
+        id renderer = ((id (*)(id, SEL))objc_msgSend)(r, rendererSelector);
+        NSString *text = [renderer description];
+        NSString *ID = YTMACECommandField(text, @"playlist_id") ?: YTMACEMostCommonPlaylistID([text dataUsingEncoding:NSUTF8StringEncoding]);
+        if (ID.length) return ID;
+    }
+    return nil;
 }
 
 static BOOL YTMACEViewIsInPageHeader(UIView *view) {
@@ -364,6 +387,28 @@ static BOOL YTMACERouteCommand(id self, SEL _cmd, id command, id entry, id view,
         NSString *text = [command description] ?: @"";
         // The Download upsell carries params "igkCCA4=" (its reason code);
         // other Premium upsells carry different ones.
+        // Playlists Music lets free accounts save offline (Liked Music) skip
+        // the upsell and send Music's own offline command instead.
+        BOOL isMenu = [text containsString:@"menuEndpoint"] || [text containsString:@"menu_renderer"];
+        if (!isMenu && [text containsString:@"offlinePlaylistEndpoint"] && ![text containsString:@"ACTION_REMOVE"]) {
+            NSString *offlineID = YTMACECommandField(text, @"playlist_id");
+            YTMACEDownloadLog(@"musicdl", @"offline playlist command %@", offlineID ?: @"-");
+            if (offlineID.length) {
+                UIView *source = [view isKindOfClass:UIView.class] ? view : ([sender isKindOfClass:UIView.class] ? sender : nil);
+                UIViewController *top = nil;
+                for (UIWindow *window in UIApplication.sharedApplication.windows) if (window.isKeyWindow) top = window.rootViewController;
+                while (top.presentedViewController != nil) top = top.presentedViewController;
+                NSString *topName = NSStringFromClass(top.class);
+                BOOL closeMenu = top.presentingViewController != nil &&
+                    ([topName containsString:@"Menu"] || [topName containsString:@"Sheet"] || [topName containsString:@"Popover"]);
+                void (^start)(void) = ^{
+                    YTMACEMusicDownloadPlaylist(offlineID, nil, YTMACEDownloadAnchor(closeMenu ? nil : source));
+                };
+                if (closeMenu) [top dismissViewControllerAnimated:YES completion:start];
+                else start();
+                return YES;
+            }
+        }
         BOOL upsell = [text containsString:@"PApremium_upsell"] &&
             ([text containsString:@"igkCCA4"] || [text containsString:@"offlinelist"]);
         // Made-for-kids songs get a "can't be downloaded" toast from the same
@@ -379,10 +424,12 @@ static BOOL YTMACERouteCommand(id self, SEL _cmd, id command, id entry, id view,
             CFAbsoluteTime menuAge = CFAbsoluteTimeGetCurrent() - YTMACEMenuShownAt;
             BOOL menuHasTarget = YTMACEMenuVideoID.length || YTMACEMenuPlaylistID.length;
             // The Download button at the top of an album or playlist page.
-            BOOL fromHeader = YTMACEViewIsInPageHeader(source) && YTMACEPagePlaylistID.length;
+            NSString *headerPlaylistID = YTMACEViewIsInPageHeader(source)
+                ? (YTMACEHeaderPlaylistID(source) ?: YTMACEPagePlaylistID) : nil;
+            BOOL fromHeader = headerPlaylistID.length != 0;
             BOOL fromMenu = !fromHeader && menuHasTarget && (menuAge < 15.0 || (menuAge < 120.0 && !YTMACEViewIsInPlayer(source)));
             NSString *videoID = fromHeader ? nil : (fromMenu ? YTMACEMenuVideoID : YTMACEPlayingVideoID());
-            NSString *playlistID = fromHeader ? YTMACEPagePlaylistID : (fromMenu ? YTMACEMenuPlaylistID : nil);
+            NSString *playlistID = fromHeader ? headerPlaylistID : (fromMenu ? YTMACEMenuPlaylistID : nil);
             NSString *menuTitle = fromMenu ? YTMACEMenuTitle : nil;
             YTMACEDownloadLog(@"musicdl", @"download button menu=%d header=%d video=%@ playlist=%@", fromMenu, fromHeader, videoID, playlistID);
             if (fromMenu) YTMACEMenuShownAt = 0;
@@ -415,6 +462,7 @@ static BOOL YTMACERouteCommand(id self, SEL _cmd, id command, id entry, id view,
 
 void YTMACEInstallMusicDownloadHooks(void) {
     YTMACEInstallInstanceHook(@"YTQueueController", @"nowPlayingVideo", (IMP)YTMACENowPlayingVideo, &OriginalNowPlayingVideo);
+    YTMACEInstallPlaylistAuthHooks();
     YTMACEInstallInstanceHook(@"YTIBrowseResponse", @"initWithData:extensionRegistry:error:",
                               (IMP)YTMACEBrowseResponseInit, &OriginalBrowseResponseInit);
     YTMACEInstallInstanceHook(@"YTAccountScopedCommandRouterImpl", @"handleCommand:entry:fromView:sender:completionBlock:",

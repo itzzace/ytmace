@@ -1368,3 +1368,4 @@ This requires a YouTube restart to take effect." = "✅ 재생 복구 기능이 
 "Downloaded %lu songs, %lu unavailable" = "노래 %lu곡 다운로드됨, %lu곡 사용 불가";
 "No songs selected" = "선택한 노래 없음";
 "Preparing %lu songs" = "노래 %lu곡 준비 중";
+"1 song" = "노래 1곡";

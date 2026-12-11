@@ -1,4 +1,5 @@
 #import "../../YTMACE.h"
+#import "StreamResolver.h"
 #import "../../Runtime/Hooking.h"
 #import "../../Runtime/Localization.h"
 #import "../../Runtime/Preferences.h"
@@ -350,6 +351,7 @@ static void YTMACERunPlaylistQueue(NSArray<NSDictionary *> *queue,
     YTMACEResolvePlayerResponse(videoID, ^(id playerResponse, NSError *error) {
         BOOL queued = NO;
         if (playerResponse != nil) {
+            [YTMACEStreamResolver setFallbackTitle:item[@"title"] author:item[@"author"] forResponse:playerResponse];
             queued = [YTMACEDownloadCoordinator.sharedCoordinator
                 enqueueDownloadForResponse:playerResponse
                                    quality:quality
@@ -543,6 +545,47 @@ static void YTMACECollectPlaylistJSON(id node, NSMutableArray<NSDictionary *> *i
         }
         return;
     }
+    // YouTube Music: the songs load from a reload token, one row each.
+    NSDictionary *reloadData = node[@"reloadContinuationData"];
+    if ([reloadData isKindOfClass:NSDictionary.class]) {
+        YTMACEAddPlaylistToken(tokens, reloadData[@"continuation"], YES);
+        return;
+    }
+    NSDictionary *musicRow = node[@"musicResponsiveListItemRenderer"];
+    if ([musicRow isKindOfClass:NSDictionary.class]) {
+        NSString *videoID = musicRow[@"playlistItemData"][@"videoId"];
+        if ([videoID isKindOfClass:NSString.class] && videoID.length == 11 && ![seen containsObject:videoID]) {
+            NSArray *columns = [musicRow[@"flexColumns"] isKindOfClass:NSArray.class] ? musicRow[@"flexColumns"] : @[];
+            NSString *title = columns.count > 0 ? YTMACEPlaylistRunsText(columns[0][@"musicResponsiveListItemFlexColumnRenderer"][@"text"]) : nil;
+            NSString *author = columns.count > 1 ? YTMACEPlaylistRunsText(columns[1][@"musicResponsiveListItemFlexColumnRenderer"][@"text"]) : nil;
+            [seen addObject:videoID];
+            [items addObject:@{
+                @"videoId": videoID,
+                @"title": title.length ? title : videoID,
+                @"author": author ?: @"",
+                @"thumbnail": [NSString stringWithFormat:@"https://i.ytimg.com/vi/%@/hqdefault.jpg", videoID]
+            }];
+        }
+        return;
+    }
+    // The IOS_MUSIC client's song rows.
+    NSDictionary *twoColumn = node[@"musicTwoColumnItemRenderer"];
+    if ([twoColumn isKindOfClass:NSDictionary.class]) {
+        NSString *videoID = twoColumn[@"navigationEndpoint"][@"watchEndpoint"][@"videoId"];
+        if ([videoID isKindOfClass:NSString.class] && videoID.length == 11 && ![seen containsObject:videoID]) {
+            NSArray *runs = twoColumn[@"subtitle"][@"runs"];
+            id first = [runs isKindOfClass:NSArray.class] && runs.count ? runs[0][@"text"] : nil;
+            NSString *title = YTMACEPlaylistRunsText(twoColumn[@"title"]);
+            [seen addObject:videoID];
+            [items addObject:@{
+                @"videoId": videoID,
+                @"title": title.length ? title : videoID,
+                @"author": [first isKindOfClass:NSString.class] ? first : @"",
+                @"thumbnail": [NSString stringWithFormat:@"https://i.ytimg.com/vi/%@/hqdefault.jpg", videoID]
+            }];
+        }
+        return;
+    }
     NSDictionary *nextData = node[@"nextContinuationData"];
     if ([nextData isKindOfClass:NSDictionary.class]) {
         YTMACEAddPlaylistToken(tokens, nextData[@"continuation"], inList);
@@ -602,7 +645,8 @@ static void YTMACECollectPlaylistJSON(id node, NSMutableArray<NSDictionary *> *i
     }
     static NSSet<NSString *> *listKeys;
     if (listKeys == nil) listKeys = [NSSet setWithArray:@[@"itemSectionRenderer", @"itemSectionContinuation",
-        @"playlistVideoListRenderer", @"playlistVideoListContinuation"]];
+        @"playlistVideoListRenderer", @"playlistVideoListContinuation", @"musicPlaylistShelfRenderer",
+        @"musicPlaylistShelfContinuation"]];
     for (NSString *key in (NSDictionary *)node) {
         BOOL childInList = inList || ([key isKindOfClass:NSString.class] && [listKeys containsObject:key]);
         YTMACECollectPlaylistJSON(((NSDictionary *)node)[key], items, seen, tokens, childInList, depth + 1);
@@ -683,7 +727,7 @@ static NSString *YTMACEPlaylistTitleInJSON(NSDictionary *json) {
     if (![header isKindOfClass:NSDictionary.class]) return nil;
     value = header[@"pageHeaderRenderer"][@"pageTitle"];
     if ([value isKindOfClass:NSString.class] && [value length] != 0) return value;
-    for (NSString *name in @[@"playlistHeaderRenderer", @"musicDetailHeaderRenderer",
+    for (NSString *name in @[@"playlistHeaderRenderer", @"musicDetailHeaderRenderer", @"musicElementHeaderRenderer",
                              @"musicResponsiveHeaderRenderer", @"musicEditablePlaylistDetailHeaderRenderer"]) {
         NSDictionary *renderer = header[name];
         if (![renderer isKindOfClass:NSDictionary.class]) continue;
@@ -703,29 +747,37 @@ static NSArray<NSDictionary *> *YTMACEFetchPlaylistPages(NSString *playlistID, N
     NSString *visitor = nil;
     NSString *pageID = authHeader.length != 0 ? YTMACEPlayerOnBehalfOfUser() : nil;
     NSString *version = YTMACEPlaylistClientVersion();
+    // Signed in from YouTube Music, the token only works as Music's own client.
+    BOOL musicClient = authHeader.length != 0 && YTMACEPlaylistIsMusicApp();
+    if (musicClient) version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: version;
+    NSString *clientName = musicClient ? @"IOS_MUSIC" : @"IOS";
     NSString *agent = [NSString stringWithFormat:
-        @"com.google.ios.youtube/%@ (iPhone16,2; U; CPU iOS 18_6 like Mac OS X; en_US)", version];
+        @"com.google.ios.%@/%@ (iPhone16,2; U; CPU iOS 18_6 like Mac OS X; en_US)",
+        musicClient ? @"youtubemusic" : @"youtube", version];
     NSURLSessionConfiguration *config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
     config.HTTPCookieStorage = nil;
     config.HTTPShouldSetCookies = NO;
     NSURLSession *session = [NSURLSession sessionWithConfiguration:config];
     NSUInteger page = 0;
     for (; page < 200; page++) {
-        NSMutableDictionary *client = [@{@"clientName": @"IOS", @"clientVersion": version, @"deviceMake": @"Apple",
+        NSMutableDictionary *client = [@{@"clientName": clientName, @"clientVersion": version, @"deviceMake": @"Apple",
             @"deviceModel": @"iPhone16,2", @"osName": @"iPhone", @"osVersion": @"18.6", @"hl": @"en", @"gl": @"US"} mutableCopy];
         if (visitor.length != 0) client[@"visitorData"] = visitor;
         NSMutableDictionary *context = [@{@"client": client} mutableCopy];
         if (authHeader.length != 0 && pageID.length != 0) context[@"user"] = @{@"onBehalfOfUser": pageID};
         NSMutableDictionary *body = [@{@"context": context} mutableCopy];
-        if (page == 0) body[@"browseId"] = [playlistID hasPrefix:@"VL"] ? playlistID : [@"VL" stringByAppendingString:playlistID];
+        // Music's Liked Music is YouTube's Liked videos to the iOS client.
+        NSString *browseID = !musicClient && [playlistID isEqualToString:@"LM"] ? @"LL" : playlistID;
+        if (page == 0) body[@"browseId"] = [browseID hasPrefix:@"VL"] ? browseID : [@"VL" stringByAppendingString:browseID];
         else body[@"continuation"] = continuation;
         NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:
-            [NSURL URLWithString:@"https://youtubei.googleapis.com/youtubei/v1/browse?prettyPrint=false"]];
+            [NSURL URLWithString:musicClient ? @"https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"
+                                             : @"https://youtubei.googleapis.com/youtubei/v1/browse?prettyPrint=false"]];
         request.HTTPMethod = @"POST";
         request.timeoutInterval = 20.0;
         [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
         [request setValue:agent forHTTPHeaderField:@"User-Agent"];
-        [request setValue:@"5" forHTTPHeaderField:@"X-Youtube-Client-Name"];
+        [request setValue:musicClient ? @"26" : @"5" forHTTPHeaderField:@"X-Youtube-Client-Name"];
         [request setValue:version forHTTPHeaderField:@"X-Youtube-Client-Version"];
         if (visitor.length != 0) [request setValue:visitor forHTTPHeaderField:@"X-Goog-Visitor-Id"];
         if (authHeader.length != 0) [request setValue:authHeader forHTTPHeaderField:@"Authorization"];
@@ -743,8 +795,9 @@ static NSArray<NSDictionary *> *YTMACEFetchPlaylistPages(NSString *playlistID, N
         dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(25 * NSEC_PER_SEC)));
         id json = data != nil ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         if (![json isKindOfClass:NSDictionary.class] || status >= 400) {
-            YTMACEDownloadLog(@"playlist", @"page %lu failed status=%ld bytes=%lu auth=%d", (unsigned long)page,
-                              (long)status, (unsigned long)data.length, authHeader.length != 0);
+            YTMACEDownloadLog(@"playlist", @"page %lu failed status=%ld bytes=%lu auth=%d body=%@", (unsigned long)page,
+                              (long)status, (unsigned long)data.length, authHeader.length != 0,
+                              data.length < 2000 ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"-");
             break;
         }
         if (page == 0) {
@@ -795,7 +848,8 @@ static void YTMACEFetchFullPlaylist(NSString *playlistID, void (^completion)(NSA
         completion(nil);
         return;
     }
-    BOOL personal = [playlistID isEqualToString:@"WL"] || [playlistID isEqualToString:@"LL"];
+    BOOL personal = [playlistID isEqualToString:@"WL"] || [playlistID isEqualToString:@"LL"] ||
+        [playlistID isEqualToString:@"LM"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSUInteger pages = 0;
         NSArray<NSDictionary *> *items = personal ? @[] : YTMACEFetchPlaylistPages(playlistID, nil, &pages);
@@ -869,7 +923,8 @@ static void YTMACEShowVideoListMenu(UIView *source, NSArray<NSDictionary *> *ite
                                                       completion:nil];
         }]];
     [coordinator presentPlaylistSheetWithTitle:title
-        subtitle:[NSString stringWithFormat:YTMACELocalized(YTMACEPlaylistIsMusicApp() ? @"%lu songs" : @"%lu videos"),
+        subtitle:YTMACEPlaylistIsMusicApp() && items.count == 1 ? YTMACELocalized(@"1 song")
+            : [NSString stringWithFormat:YTMACELocalized(YTMACEPlaylistIsMusicApp() ? @"%lu songs" : @"%lu videos"),
             (unsigned long)items.count]
         sourceView:YTMACESheetAnchorForView(source)
         actions:actions];
@@ -1273,6 +1328,17 @@ static void YTMACERefreshHeaderBars(UIView *root) {
     }
 }
 
+// The signed-in account's token, for private playlists (Liked Music).
+void YTMACEInstallPlaylistAuthHooks(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        YTMACEInstallInstanceHook(@"SSOAuthorizationImpl", @"authorizeRequest:completionHandler:",
+                                  (IMP)YTMACEAuthorizeCompletion, &OriginalAuthorizeCompletion);
+        YTMACEInstallInstanceHook(@"SSOAuthorizationImpl", @"authorizeRequest:callback:",
+                                  (IMP)YTMACEAuthorizeCallback, &OriginalAuthorizeCallback);
+    });
+}
+
 void YTMACEInstallPlaylistDownloaderHooks(void) {
     if (YTMACEPlaylistItems == nil) {
         YTMACEPlaylistItems = [NSMutableDictionary dictionary];
@@ -1293,10 +1359,7 @@ void YTMACEInstallPlaylistDownloaderHooks(void) {
                                             &OriginalSetRightBarButtonItems);
     YTMACEDownloadLog(@"playlist",
         @"hooks contents=%d header=%d layout=%d", contents, header, layout);
-    YTMACEInstallInstanceHook(@"SSOAuthorizationImpl", @"authorizeRequest:completionHandler:",
-                              (IMP)YTMACEAuthorizeCompletion, &OriginalAuthorizeCompletion);
-    YTMACEInstallInstanceHook(@"SSOAuthorizationImpl", @"authorizeRequest:callback:",
-                              (IMP)YTMACEAuthorizeCallback, &OriginalAuthorizeCallback);
+    YTMACEInstallPlaylistAuthHooks();
     YTMACEInstallInstanceHook(@"YTBrowseViewController", @"viewDidAppear:",
                               (IMP)YTMACEBrowseAppear, &OriginalBrowseAppear);
     YTMACEInstallInstanceHook(@"YTBrowseViewController", @"viewWillDisappear:",

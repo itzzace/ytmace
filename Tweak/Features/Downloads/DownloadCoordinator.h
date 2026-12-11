@@ -52,4 +52,6 @@ FOUNDATION_EXPORT void YTMACEPresentVideoListDownloadMenu(
                               actions:(NSArray<NSDictionary *> *)actions;
 @end
 
+FOUNDATION_EXPORT void YTMACEInstallPlaylistAuthHooks(void);
+
 NS_ASSUME_NONNULL_END

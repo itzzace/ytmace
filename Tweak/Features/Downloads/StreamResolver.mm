@@ -367,21 +367,33 @@ static YTMACEStreamOption *YTMACEOptionFromFormat(id format, BOOL adaptive) {
         }].firstObject;
 }
 
+// A title and author from where the download started (a playlist row), for
+// responses that come back without them (the TV client's).
+static const void *YTMACEFallbackTitleKey = &YTMACEFallbackTitleKey;
+static const void *YTMACEFallbackAuthorKey = &YTMACEFallbackAuthorKey;
+
++ (void)setFallbackTitle:(NSString *)title author:(NSString *)author forResponse:(id)playerResponse {
+    if (playerResponse == nil) return;
+    objc_setAssociatedObject(playerResponse, YTMACEFallbackTitleKey, title, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    objc_setAssociatedObject(playerResponse, YTMACEFallbackAuthorKey, author, OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
+
 + (NSString *)titleFromPlayerResponse:(id)playerResponse {
     id details = YTMACEVideoDetails(playerResponse);
     NSString *title = YTMACEStringValue(YTMACEStreamObject(
         details, @[@"title", @"videoTitle", @"headline"]));
-    return title.length != 0
-        ? title
-        : @"YouTube Video";
+    if (title.length != 0) return title;
+    NSString *fallback = playerResponse ? objc_getAssociatedObject(playerResponse, YTMACEFallbackTitleKey) : nil;
+    return fallback.length != 0 ? fallback : @"YouTube Video";
 }
 
 + (NSString *)authorFromPlayerResponse:(id)playerResponse {
     id details = YTMACEVideoDetails(playerResponse);
     NSString *author = YTMACEStringValue(YTMACEStreamObject(
         details, @[@"author", @"channelTitle", @"ownerChannelName"]));
-    return author.length != 0
-        ? author : @"YouTube";
+    if (author.length != 0) return author;
+    NSString *fallback = playerResponse ? objc_getAssociatedObject(playerResponse, YTMACEFallbackAuthorKey) : nil;
+    return fallback.length != 0 ? fallback : @"YouTube";
 }
 
 + (NSString *)descriptionFromPlayerResponse:(id)playerResponse {

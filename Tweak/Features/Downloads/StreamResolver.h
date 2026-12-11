@@ -28,6 +28,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (nullable YTMACEStreamOption *)bestVideoFromPlayerResponse:(id)playerResponse;
 + (nullable YTMACEStreamOption *)bestPiPVideoFromPlayerResponse:(id)playerResponse;
 + (nullable YTMACEStreamOption *)bestAudioFromPlayerResponse:(id)playerResponse;
++ (void)setFallbackTitle:(nullable NSString *)title author:(nullable NSString *)author forResponse:(id)playerResponse;
 + (NSString *)titleFromPlayerResponse:(id)playerResponse;
 + (NSString *)authorFromPlayerResponse:(id)playerResponse;
 + (NSString *)descriptionFromPlayerResponse:(id)playerResponse;

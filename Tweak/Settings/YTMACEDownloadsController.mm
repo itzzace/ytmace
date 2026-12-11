@@ -1363,7 +1363,7 @@ minimumInteritemSpacingForSectionAtIndex:(NSInteger)section {
     NSString *count = playlist.downloaded
         ? [NSString stringWithFormat:@"%lu / %lu", (unsigned long)URLs.count,
               (unsigned long)playlist.items.count]
-        : [NSString stringWithFormat:YTMACELocalized([NSBundle.mainBundle.bundleIdentifier containsString:@"youtubemusic"] ? @"%lu songs" : @"%lu videos"), (unsigned long)URLs.count];
+        : (([NSBundle.mainBundle.bundleIdentifier containsString:@"youtubemusic"] && URLs.count == 1) ? YTMACELocalized(@"1 song") : [NSString stringWithFormat:YTMACELocalized([NSBundle.mainBundle.bundleIdentifier containsString:@"youtubemusic"] ? @"%lu songs" : @"%lu videos"), (unsigned long)URLs.count]);
     NSMutableArray<NSString *> *details = [NSMutableArray arrayWithObject:count];
     if (bytes > 0) {
         [details addObject:[NSByteCountFormatter stringFromByteCount:bytes

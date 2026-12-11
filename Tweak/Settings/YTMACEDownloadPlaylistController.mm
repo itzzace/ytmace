@@ -436,8 +436,8 @@ static UIImage *YTMACEPlaylistSymbol(NSString *name, CGFloat size) {
     self.keys = keys;
     self.URLs = URLs;
     self.titleLabel.text = self.playlist.title;
-    NSString *count = [NSString stringWithFormat:YTMACELocalized([NSBundle.mainBundle.bundleIdentifier containsString:@"youtubemusic"] ? @"%lu songs" : @"%lu videos"),
-                       (unsigned long)URLs.count];
+    NSString *count = (([NSBundle.mainBundle.bundleIdentifier containsString:@"youtubemusic"] && URLs.count == 1) ? YTMACELocalized(@"1 song") : [NSString stringWithFormat:YTMACELocalized([NSBundle.mainBundle.bundleIdentifier containsString:@"youtubemusic"] ? @"%lu songs" : @"%lu videos"),
+                       (unsigned long)URLs.count]);
     if (self.playlist.downloaded && self.playlist.items.count > URLs.count) {
         count = [NSString stringWithFormat:@"%lu / %lu", (unsigned long)URLs.count,
                  (unsigned long)self.playlist.items.count];
