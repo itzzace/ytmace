@@ -541,8 +541,6 @@ static void YTMACEDidActivateVideo(id receiver,
         );
     }
 
-    YTMACEOpenPausedVideoActivated(receiver);
-    YTMACEFullscreenVideoActivated(receiver);
     YTMACELastPlayerController = receiver;
 
     if (!YTMACESponsorBlockEnabled()) {
@@ -793,8 +791,6 @@ static void YTMACEPlayerBarLayout(UIView *receiver, SEL selector) {
     if (OriginalPlayerBarLayout != NULL) {
         ((void (*)(id, SEL))OriginalPlayerBarLayout)(receiver, selector);
     }
-
-    YTMACEConfigureTapToSeek(receiver);
 
     [YTMACESponsorBars addObject:receiver];
     UIView *target = receiver;

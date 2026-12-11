@@ -17,7 +17,6 @@
 #import "../Features/Downloads/YTMACEBackupManager.h"
 #import "../Features/Downloads/YTMACEMediaImporter.h"
 #import "../Features/SponsorBlock/SponsorPreferences.h"
-#import "../Features/SponsorBlock/DeArrow.h"
 
 #import <objc/runtime.h>
 #import <objc/message.h>

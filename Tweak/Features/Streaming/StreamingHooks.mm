@@ -406,20 +406,12 @@ static void YTMACEQualityHandleTap(id receiver, SEL selector) {
     }
 }
 
-static BOOL YTMACEAutoplayIsQueueConfig(id receiver) {
-    NSString *name = NSStringFromClass(object_getClass(receiver));
-    return [name containsString:@"QueueConfig"] ||
-        [name containsString:@"GaplessPlaybackCoordinator"];
-}
 
 static BOOL YTMACEAutoplayValue(id receiver, SEL selector) {
     const BOOL disabled =
         YTMACEFeatureEnabled(@"YTMACE.Preference.Playback.AutoplayDisabled");
     BOOL result;
     if (disabled) {
-        result = NO;
-    } else if (YTMACEQueueHasItems() && YTMACEQueueOwnsCurrentVideo() &&
-               !YTMACEAutoplayIsQueueConfig(receiver)) {
         result = NO;
     } else {
         IMP original = YTMACEStreamingOriginal(receiver, selector);

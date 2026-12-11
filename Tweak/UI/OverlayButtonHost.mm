@@ -1178,8 +1178,9 @@ static void YTMACECollectGlass(UIView *view, NSMutableArray<UIView *> *found, in
     for (UIView *subview in view.subviews) YTMACECollectGlass(subview, found, depth + 1);
 }
 
-extern NSArray<NSDictionary *> *YTMACEFullscreenGroups;
-extern BOOL YTMACEFullscreenGroupFrame(NSString *group, UIView *view, CGRect *frame);
+// YouTube's fullscreen pill groups; Music has no such pill, so none are found.
+static NSArray<NSDictionary *> *YTMACEFullscreenGroups = nil;
+static BOOL YTMACEFullscreenGroupFrame(__unused NSString *group, __unused UIView *view, __unused CGRect *frame) { return NO; }
 
 // Our buttons go in YouTube's pill: the bar code adds an empty node as wide
 // as each of our groups, in the saved order among YouTube's buttons, and the
@@ -1378,7 +1379,6 @@ UIButton *YTMACEOverlayButton(UIStackView *stack,
     return button;
 }
 
-void YTMACEDuoDeskControlsLayout(UIView *controls);
 
 static void YTMACEControlsOverlayLayout(UIView *receiver, SEL selector) {
     if (OriginalControlsOverlayLayout != NULL) {
@@ -1416,9 +1416,6 @@ static void YTMACEControlsOverlayLayout(UIView *receiver, SEL selector) {
     // Always laid out: it also clears the room in YouTube's pill when empty.
     fullscreen.hidden = !YTMACELayoutFullscreenStack(receiver, fullscreen);
     stacks[YTMACEOverlayZoneMenu].hidden = YES;
-
-    // Last, so the laptop-posture split moves the final positions.
-    YTMACEDuoDeskControlsLayout(receiver);
 }
 
 void YTMACERegisterOverlayConfigurator(NSString *identifier,

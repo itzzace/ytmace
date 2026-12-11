@@ -612,21 +612,3 @@ static void YTMACEFetchTranscript(id track,
 }
 
 @end
-
-void YTMACEInstallTranscriptHooks(void) {
-    YTMACERegisterOverlayConfigurator(@"transcript",
-        ^(UIView *overlay, UIStackView *stack) {
-        YTMACETranscriptCoordinator *coordinator =
-            YTMACETranscriptCoordinator.sharedCoordinator;
-        coordinator.overlay = overlay;
-        UIButton *button = YTMACEOverlayButton(
-            stack,
-            @"YTMACE Transcript",
-            @"text.bubble",
-            coordinator,
-            @selector(presentTranscript)
-        );
-        coordinator.button = button;
-        button.hidden = !YTMACEFeatureEnabled(YTMACETranscriptKey);
-    });
-}

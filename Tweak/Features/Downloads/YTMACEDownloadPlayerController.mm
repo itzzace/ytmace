@@ -1986,7 +1986,7 @@ static BOOL YTMACECanForceOrientation(void) {
     (void)dismissed;
     YTMACEPlayerTransition *transition = [YTMACEPlayerTransition new];
     transition.presenting = NO;
-    transition.miniFrame = self.minimizing ? YTMACEMiniPlayerTargetFrame() : CGRectNull;
+    transition.miniFrame = CGRectNull;
     return transition;
 }
 

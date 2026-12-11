@@ -9,7 +9,6 @@ LIBRARY_NAME = YTMACE
 YTMACE_FILES = \
 	Tweak/Entry.mm \
 	Tweak/Runtime/Hooking.mm \
-	Tweak/Runtime/Availability.mm \
 	Tweak/Runtime/Preferences.mm \
 	Tweak/Runtime/Localization.mm \
 	Tweak/UI/Assets.mm \
@@ -21,8 +20,6 @@ YTMACE_FILES = \
 	Tweak/Features/SponsorBlock/SponsorClient.mm \
 	Tweak/Features/SponsorBlock/SponsorPreferences.mm \
 	Tweak/Features/SponsorBlock/SponsorHooks.mm \
-	Tweak/Features/SponsorBlock/DeArrow.mm \
-	Tweak/Features/SponsorBlock/SponsorMenu.mm \
 	Tweak/Features/Downloads/StreamResolver.mm \
 	Tweak/Features/Downloads/SABRDownloader.mm \
 	Tweak/Features/Downloads/DirectDownloader.mm \
@@ -39,78 +36,35 @@ YTMACE_FILES = \
 	Tweak/Features/Downloads/DownloadPlaylists.mm \
 	Tweak/Features/Downloads/YTMACEDownloadPlayerController.mm \
 	Tweak/Features/Downloads/YTMACEAudioPlayerController.mm \
-	Tweak/Features/Downloads/GlobalDownloadMiniPlayer.mm \
-	Tweak/Features/Appearance/OLEDHooks.mm \
-	Tweak/Features/Appearance/StartupHooks.mm \
-	Tweak/Features/Appearance/FontHooks.mm \
 	Tweak/Features/Interface/CommentGIFs.mm \
-	Tweak/Features/Appearance/PremiumLogoHooks.mm \
-	Tweak/Features/Queue/QueueHooks.mm \
-	Tweak/Features/Playback/BackgroundPlaybackHooks.mm \
-	Tweak/Features/Playback/PiPControls.mm \
 	Tweak/Features/Playback/PlaybackFixHooks.mm \
 	Tweak/Features/Playback/PlaybackHeartbeat.mm \
 	Tweak/Features/Playback/ChallengeSolver.mm \
-	Tweak/Features/Playback/SpeedControls.mm \
-	Tweak/Features/Playback/LoopControls.mm \
-	Tweak/Features/Playback/QualityButton.mm \
-	Tweak/Features/Playback/FullscreenControls.mm \
-	Tweak/Features/Playback/NotchSafeVideo.mm \
-	Tweak/Features/Playback/PreviousNextSeek.mm \
-	Tweak/Features/Playback/AutoplayControls.mm \
-	Tweak/Features/Playback/CaptionControls.mm \
-	Tweak/Features/Playback/AirPlayCaptions.mm \
-	Tweak/Features/Playback/TranscriptExport.mm \
 	Tweak/Features/Playback/SleepTimerControls.mm \
-	Tweak/Features/Playback/EndTime.mm \
-	Tweak/Features/Playback/DoubleTapHooks.mm \
-	Tweak/Features/Playback/VideoZoom.mm \
 	Tweak/Features/Playback/ProgressBarStyle.mm \
 	Tweak/Features/Streaming/StreamingHooks.mm \
 	Tweak/Features/Streaming/TVClient.mm \
 	Tweak/Features/Streaming/HLSPlayback.mm \
 	Tweak/Features/Streaming/TVPlayback.mm \
-	Tweak/Features/Interface/HomeTabs.mm \
-	Tweak/UI/ExtraDim.mm \
 	Tweak/Features/Playback/RemoteSkip.mm \
-	Tweak/Features/Shorts/ShortsHooks.mm \
-	Tweak/Features/Shorts/ShortsFeedFilter.mm \
-	Tweak/Features/Shorts/ShortsSessionLimit.mm \
-	Tweak/Features/Shorts/ShortsStartup.mm \
-	Tweak/Features/Shorts/ShortsPinch.mm \
-	Tweak/Features/Shorts/ShortsPiP.mm \
+	Tweak/Runtime/Availability.mm \
+	Tweak/Features/Playback/SpeedControls.mm \
+	Tweak/Features/Playback/CaptionControls.mm \
+	Tweak/Features/Playback/TranscriptExport.mm \
 	Tweak/Features/Compatibility/SideloadCompatibility.mm \
 	Tweak/Features/Compatibility/CastCompatibility.mm \
 	Tweak/Features/Onboarding/FirstLaunch.mm \
 	Tweak/Features/Navigation/TabBarHooks.mm \
-	Tweak/Features/Navigation/DuoTabBar.mm \
 	Vendor/DuoKit/DuoKit.m \
-	Vendor/DuoKit/DuoMirroredTabBar.m \
 	Vendor/DuoKit/DuoDeskPosture.m \
-	Tweak/Features/Playback/DuoDeskPlayer.mm \
-	Tweak/Features/Playback/DuoDeskPanel.mm \
-	Tweak/Features/Playback/DuoStatusBar.mm \
 	Tweak/Features/Navigation/GlassChrome.mm \
 	Tweak/Features/Navigation/GlassSheets.mm \
 	Tweak/Features/Playback/PlayerGlass.mm \
-	Tweak/Features/Navigation/NavigationBehaviorHooks.mm \
-	Tweak/Features/Gestures/PlayerGestures.mm \
-	Tweak/Features/Interface/OverlayVisibilityHooks.mm \
-	Tweak/Features/Interface/ContentVisibilityHooks.mm \
 	Tweak/Features/Interface/ActionBarModel.mm \
-	Tweak/Features/Interface/AiSList.mm \
 	Tweak/Features/Interface/AiSListReport.mm \
 	Tweak/Features/Interface/LinkCleaning.mm \
-	Tweak/Features/Interface/HapticHooks.mm \
-	Tweak/Features/Interface/MiscellaneousHooks.mm \
-	Tweak/Features/Interface/CopyCommentHooks.mm \
-	Tweak/Features/Interface/ProfilePictureViewer.mm \
-	Tweak/Features/Interface/PostImageSaver.mm \
-	Tweak/Features/Interface/NativeShareHooks.mm \
 	Tweak/Features/Interface/ReturnDislike.mm \
-	Tweak/Features/Interface/NavigationVisibility.mm \
 	Tweak/Features/Interface/OpenLink.mm \
-	Tweak/Features/Playback/YouTubeVolume.mm \
 	Tweak/Features/Music/MusicPlaybackHooks.mm \
 	Tweak/Features/Music/MusicPlayerHooks.mm \
 	Tweak/Features/Music/MusicInterfaceHooks.mm \
@@ -119,8 +73,6 @@ YTMACE_FILES = \
 	Tweak/Features/Music/MusicActionBar.mm \
 	Tweak/Features/Music/MusicMenuHooks.mm \
 	Tweak/Settings/MusicSettingsEntry.mm \
-	Tweak/Settings/SettingsEntry.mm \
-	Tweak/Settings/NativeSettingsEntry.mm \
 	Tweak/Settings/YTMACERootOptionsController.mm \
 	Tweak/Settings/YTMACESettingsPages.mm \
 	Tweak/Settings/YTMACESettingsSearch.mm \

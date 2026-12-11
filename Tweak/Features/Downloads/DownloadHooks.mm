@@ -1014,13 +1014,11 @@ static id YTMACEActionsForRenderersLog(id receiver, SEL selector, id renderers,
                                        id responder) {
     id allRenderers = renderers;
     renderers = YTMACEFilteredMenuRenderers(renderers);
-    YTMACEQueuePrepareMenuRenderers(renderers);
     YTMACECaptureMenuSource(view);
     if (OriginalActionsForRenderersLog == NULL) return nil;
     id actions = ((id (*)(id, SEL, id, id, id, BOOL, id))OriginalActionsForRenderersLog)(
         receiver, selector, renderers, view, entry, log, responder);
     YTMACERouteSpeedMenuItem(renderers, actions, view, responder);
-    YTMACEQueueWrapMenuActions(renderers, actions);
     return YTMACEAiSListAppendMenuAction(allRenderers, actions);
 }
 

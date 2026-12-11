@@ -68,7 +68,6 @@ static NSInteger const YTMACEExtraLabelTag = 0x5941434A;
 static BOOL YTMACEStartupApplied;
 static NSString *YTMACEFirstVisiblePivot;
 
-static BOOL YTMACENavigationRefreshScheduled;
 
 static id YTMACEValue(id receiver, NSString *selectorName) {
     SEL selector = NSSelectorFromString(selectorName);
@@ -4365,7 +4364,6 @@ static void YTMACEPivotItemLayout(UIView *receiver, SEL selector) {
     YTMACEApplyPivotItemPresentation(receiver);
 }
 
-void YTMACEDuoTabsSelectionChanged(UIView *item);
 
 static void YTMACEPivotItemSetSelected(UIView *receiver,
                                        SEL selector,
@@ -4381,7 +4379,6 @@ static void YTMACEPivotItemSetSelected(UIView *receiver,
                              @(selected),
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     YTMACEApplyPivotItemPresentation(receiver);
-    YTMACEDuoTabsSelectionChanged(receiver);
     if (YTMACEStencilRendering) return;
     if (selected) {
         UIView *bar = receiver.superview;
@@ -4408,14 +4405,6 @@ static void YTMACEPivotItemTraitChanged(UIView *receiver,
     dispatch_async(dispatch_get_main_queue(), ^{
         YTMACEApplyPivotItemPresentation(receiver);
     });
-    if (YTMACEFeatureEnabled(YTMACEOLEDKey) &&
-        !YTMACENavigationRefreshScheduled) {
-        YTMACENavigationRefreshScheduled = YES;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            YTMACENavigationRefreshScheduled = NO;
-            YTMACERefreshNavigationAppearance();
-        });
-    }
 }
 
 // The glass sits above YouTube's bottom strip (incognito, offline, sleep
