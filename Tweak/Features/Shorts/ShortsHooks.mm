@@ -1,0 +1,1392 @@
+#import "../../YTMACE.h"
+#import "../../Runtime/Localization.h"
+#import "../../Runtime/Hooking.h"
+#import "../../Runtime/Preferences.h"
+#import "../Downloads/DownloadCoordinator.h"
+#import "../Downloads/DownloadLog.h"
+
+#import <QuartzCore/QuartzCore.h>
+#import <UIKit/UIKit.h>
+#import <objc/message.h>
+#import <objc/runtime.h>
+
+static NSHashTable<UIView *> *YTMACEReelViews;
+static NSMutableDictionary<NSString *, NSValue *> *YTMACEShortsOriginals;
+static NSMutableSet<NSString *> *YTMACEShortsInstalledHooks;
+static const void *YTMACEShortsTrackAssociation = &YTMACEShortsTrackAssociation;
+static const void *YTMACEShortsFillAssociation = &YTMACEShortsFillAssociation;
+static const void *YTMACEShortsSkipAssociation = &YTMACEShortsSkipAssociation;
+static const void *YTMACEShortsLastTimeAssociation = &YTMACEShortsLastTimeAssociation;
+static const void *YTMACEShortsDownloadAssociation = &YTMACEShortsDownloadAssociation;
+static const void *YTMACEShortsHiddenAssociation = &YTMACEShortsHiddenAssociation;
+static const void *YTMACEShortsDownloadConstraintsAssociation =
+    &YTMACEShortsDownloadConstraintsAssociation;
+static const void *YTMACEShortsDownloadAnchoredAssociation =
+    &YTMACEShortsDownloadAnchoredAssociation;
+static const void *YTMACEShortsRailTransformAssociation =
+    &YTMACEShortsRailTransformAssociation;
+static const void *YTMACEShortsInitialRefreshAssociation =
+    &YTMACEShortsInitialRefreshAssociation;
+static NSInteger const YTMACEShortsDownloadTag = 0x59544B44;
+static double YTMACELastShortsTime;
+static double YTMACELastShortsDuration;
+static id YTMACELatestShortsPlayerResponse;
+
+static void YTMACEReelLayout(UIView *receiver, SEL selector);
+static void YTMACEReelOverlayLayout(UIView *receiver, SEL selector);
+static void YTMACEShortsControllerLayout(UIViewController *receiver,
+                                         SEL selector);
+static void YTMACEPausedLayout(UIView *receiver, SEL selector);
+static void YTMACEInteractiveStickerLayout(UIView *receiver, SEL selector);
+static NSArray<NSArray<NSString *> *> *YTMACEShortsRules(void);
+
+static void YTMACESetShortsHidden(UIView *view, BOOL hidden) {
+    NSNumber *owned = objc_getAssociatedObject(
+        view, YTMACEShortsHiddenAssociation);
+    if (hidden) {
+        if (owned == nil) {
+            objc_setAssociatedObject(view, YTMACEShortsHiddenAssociation, @YES,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        view.hidden = YES;
+        view.userInteractionEnabled = NO;
+    } else if (owned != nil) {
+        view.hidden = NO;
+        view.userInteractionEnabled = YES;
+        objc_setAssociatedObject(view, YTMACEShortsHiddenAssociation, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
+static BOOL YTMACEAnyShortsActionHidden(void) {
+    for (NSArray<NSString *> *rule in YTMACEShortsRules()) {
+        if (YTMACEFeatureEnabled(rule.firstObject)) return YES;
+    }
+    return NO;
+}
+
+static NSArray<NSArray<NSString *> *> *YTMACEShortsRules(void) {
+    static NSArray<NSArray<NSString *> *> *rules;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        rules = @[
+            @[@"YTMACE.Preference.Shorts.RemixHidden", @"id.reel_remix_button"],
+            @[@"YTMACE.Preference.Shorts.SoundHidden", @"id.reel_pivot_button"],
+            @[@"YTMACE.Preference.Shorts.ShareHidden", @"id.reel_share_button"],
+            @[@"YTMACE.Preference.Shorts.CommentsHidden", @"id.reel_comment_button"],
+            @[@"YTMACE.Preference.Shorts.LikeHidden", @"id.reel_like_button"],
+            @[@"YTMACE.Preference.Shorts.SaveHidden"],
+            @[@"YTMACE.Preference.Shorts.AskHidden"]
+        ];
+    });
+    return rules;
+}
+
+typedef struct {
+    CGFloat minX;
+    CGFloat width;
+    CGFloat height;
+    BOOL valid;
+} YTMACERailMetrics;
+
+static BOOL YTMACEIsIdentifiedRailButton(NSString *identifier) {
+    return [identifier hasPrefix:@"id.reel_"] &&
+        [identifier hasSuffix:@"_button"];
+}
+
+static void YTMACECollectRailMetrics(UIView *view,
+                                     UIView *root,
+                                     YTMACERailMetrics *metrics) {
+    NSString *identifier = view.accessibilityIdentifier.lowercaseString ?: @"";
+    if (YTMACEIsIdentifiedRailButton(identifier)) {
+        // Note side buttons we don't know by name yet (once each), like Ask.
+        static NSMutableSet<NSString *> *noted;
+        if (noted == nil) noted = [NSMutableSet set];
+        NSSet *known = [NSSet setWithArray:@[@"id.reel_like_button", @"id.reel_comment_button",
+            @"id.reel_share_button", @"id.reel_remix_button", @"id.reel_pivot_button"]];
+        if (![known containsObject:identifier] && ![noted containsObject:identifier]) {
+            [noted addObject:identifier];
+            YTMACEDebugLog(@"shorts", @"side button %@ label=%@", identifier, view.accessibilityLabel ?: @"");
+        }
+        // Size Save by Like, Comment or Share only. Others (Sound) differ.
+        BOOL reference = [identifier isEqualToString:@"id.reel_like_button"] ||
+            [identifier isEqualToString:@"id.reel_comment_button"] ||
+            [identifier isEqualToString:@"id.reel_share_button"];
+        CGRect frame = [view convertRect:view.bounds toView:root];
+        if ((reference || !metrics->valid) &&
+            CGRectGetWidth(frame) > 32.0 && CGRectGetHeight(frame) > 32.0) {
+            metrics->minX = CGRectGetMinX(frame);
+            metrics->width = CGRectGetWidth(frame);
+            metrics->height = CGRectGetHeight(frame);
+            metrics->valid = YES;
+        }
+    }
+    for (UIView *child in view.subviews) {
+        YTMACECollectRailMetrics(child, root, metrics);
+    }
+}
+
+static const void *YTMACEShortsSaveAssociation = &YTMACEShortsSaveAssociation;
+
+static BOOL YTMACEShortsIsSaveButton(UIView *view,
+                                     UIView *root,
+                                     const YTMACERailMetrics *metrics) {
+    if (view.accessibilityIdentifier.length != 0) return NO;
+    if (view.tag == YTMACEShortsDownloadTag) return NO;
+    // Once seen as Save it stays Save. Pausing changes its size, which
+    // brought it back on top of Like.
+    BOOL known = objc_getAssociatedObject(view, YTMACEShortsSaveAssociation) != nil;
+    if (metrics == NULL || !metrics->valid) return known;
+    CGRect frame = [view convertRect:view.bounds toView:root];
+    BOOL matches = view.accessibilityLabel.length != 0 &&
+        fabs(CGRectGetMinX(frame) - metrics->minX) < 6.0 &&
+        fabs(CGRectGetWidth(frame) - metrics->width) < 8.0 &&
+        fabs(CGRectGetHeight(frame) - metrics->height) < 14.0;
+    if (matches && !known) {
+        objc_setAssociatedObject(view, YTMACEShortsSaveAssociation, @YES,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else if (known && !matches) {
+        static NSUInteger logged;
+        if (logged++ < 5) {
+            YTMACEDebugLog(@"shorts", @"save no longer matches frame=%@ ref x=%.0f w=%.0f h=%.0f label=%@",
+                           NSStringFromCGRect(frame), metrics->minX, metrics->width,
+                           metrics->height, view.accessibilityLabel ?: @"");
+        }
+    }
+    return matches || known;
+}
+
+// Ask (YouTube's AI questions) is a newer rail button. Its identifier
+// follows the others (id.reel_..._button).
+static BOOL YTMACEShortsIsAskButton(NSString *identifier) {
+    return YTMACEIsIdentifiedRailButton(identifier) &&
+        ([identifier containsString:@"ask"] || [identifier containsString:@"chat"]);
+}
+
+static BOOL YTMACEShortsActionHidden(UIView *view,
+                                     UIView *root,
+                                     const YTMACERailMetrics *metrics) {
+    if (view.tag == YTMACEShortsDownloadTag ||
+        [view.accessibilityIdentifier hasPrefix:@"YTMACE"]) {
+        return NO;
+    }
+    NSString *identifier = view.accessibilityIdentifier.lowercaseString ?: @"";
+    BOOL actionable = [view isKindOfClass:UIControl.class] ||
+        view.accessibilityIdentifier.length != 0 ||
+        view.accessibilityLabel.length != 0;
+    if (!actionable) return NO;
+    if (YTMACEFeatureEnabled(@"YTMACE.Preference.Shorts.SaveHidden") &&
+        YTMACEShortsIsSaveButton(view, root, metrics)) {
+        return YES;
+    }
+    if (YTMACEFeatureEnabled(@"YTMACE.Preference.Shorts.AskHidden") && YTMACEShortsIsAskButton(identifier)) {
+        return YES;
+    }
+    for (NSArray<NSString *> *rule in YTMACEShortsRules()) {
+        if (!YTMACEFeatureEnabled(rule.firstObject)) continue;
+        for (NSUInteger index = 1; index < rule.count; index++) {
+            NSString *needle = rule[index];
+            if (identifier.length != 0 && [identifier containsString:needle]) {
+                return YES;
+            }
+        }
+    }
+    return NO;
+}
+
+static void YTMACEApplyShortsVisibilityWalk(UIView *view,
+                                            UIView *root,
+                                            const YTMACERailMetrics *metrics) {
+    YTMACESetShortsHidden(view, YTMACEShortsActionHidden(view, root, metrics));
+    for (UIView *subview in view.subviews) {
+        YTMACEApplyShortsVisibilityWalk(subview, root, metrics);
+    }
+}
+
+static void YTMACEApplyShortsActionVisibility(UIView *view) {
+    YTMACERailMetrics metrics = {0.0, 0.0, 0.0, NO};
+    YTMACECollectRailMetrics(view, view, &metrics);
+    YTMACEApplyShortsVisibilityWalk(view, view, &metrics);
+}
+
+static BOOL YTMACEIsShortsActionIdentifier(NSString *identifier) {
+    // Any rail button counts, so a new one (like Ask) moves with the others
+    // when one is hidden instead of being landed on.
+    return YTMACEIsIdentifiedRailButton(identifier) ||
+        [identifier isEqualToString:@"id.reel_like_button"] ||
+        [identifier isEqualToString:@"id.reel_comment_button"] ||
+        [identifier isEqualToString:@"id.reel_share_button"] ||
+        [identifier isEqualToString:@"id.reel_remix_button"] ||
+        [identifier isEqualToString:@"id.reel_pivot_button"] ||
+        [identifier isEqualToString:@"id.ytmace_dislike_button"];
+}
+
+static BOOL YTMACEIsShortsActionView(UIView *view, UIView *root,
+                                     const YTMACERailMetrics *metrics) {
+    NSString *identifier = view.accessibilityIdentifier.lowercaseString ?: @"";
+    if (identifier.length != 0) {
+        return YTMACEIsShortsActionIdentifier(identifier);
+    }
+    return YTMACEShortsIsSaveButton(view, root, metrics);
+}
+
+static BOOL YTMACEActionIsFullyVisible(UIView *view, UIView *root) {
+    CGRect frame = [view convertRect:view.bounds toView:root];
+    return CGRectGetWidth(frame) > 20.0 &&
+        CGRectGetHeight(frame) > 20.0 &&
+        CGRectGetMidX(frame) > CGRectGetWidth(root.bounds) * 0.55 &&
+        CGRectGetMinY(frame) >= 0.0 &&
+        CGRectGetMaxY(frame) <= CGRectGetHeight(root.bounds);
+}
+
+static UIView *YTMACEShortsPlaybackOverlay(UIView *view, UIView *root) {
+    for (UIView *candidate = view; candidate != nil;
+         candidate = candidate.superview) {
+        if ([NSStringFromClass(candidate.class)
+                containsString:@"ReelWatchPlaybackOverlayView"]) {
+            return candidate;
+        }
+        if (candidate == root) break;
+    }
+    CGSize full = root.bounds.size;
+    for (UIView *candidate = view.superview; candidate != nil && candidate != root;
+         candidate = candidate.superview) {
+        CGSize size = candidate.bounds.size;
+        if (size.width >= full.width * 0.9 && size.height >= full.height * 0.6) return candidate;
+    }
+    return nil;
+}
+
+static void YTMACECollectShortsActionsWalk(UIView *view,
+                                           UIView *root,
+                                           BOOL includeHidden,
+                                           const YTMACERailMetrics *metrics,
+                                           NSMutableArray<UIView *> *views) {
+    if (view.tag != YTMACEShortsDownloadTag &&
+        (includeHidden || (!view.hidden && view.alpha > 0.05)) &&
+        YTMACEIsShortsActionView(view, root, metrics) &&
+        YTMACEActionIsFullyVisible(view, root)) {
+        [views addObject:view];
+    }
+    for (UIView *subview in view.subviews) {
+        YTMACECollectShortsActionsWalk(subview, root, includeHidden, metrics, views);
+    }
+}
+
+static void YTMACECollectShortsActions(UIView *view,
+                                       UIView *root,
+                                       BOOL includeHidden,
+                                       NSMutableArray<UIView *> *views) {
+    YTMACERailMetrics metrics = {0.0, 0.0, 0.0, NO};
+    YTMACECollectRailMetrics(root, root, &metrics);
+    YTMACECollectShortsActionsWalk(view, root, includeHidden, &metrics, views);
+}
+
+static BOOL YTMACEShortsHasDislikeView(NSArray<UIView *> *actions) {
+    for (UIView *action in actions) {
+        if (!action.hidden && [action.accessibilityIdentifier isEqualToString:@"id.ytmace_dislike_button"]) return YES;
+    }
+    return NO;
+}
+
+static UIView *YTMACEVisibleShortsAction(UIView *root) {
+    NSMutableArray<UIView *> *actions = [NSMutableArray array];
+    YTMACECollectShortsActions(root, root, NO, actions);
+    NSString *expected = nil;
+    if (!YTMACEFeatureEnabled(@"YTMACE.Preference.Shorts.LikeHidden")) {
+        expected = @"id.reel_like_button";
+    } else if (YTMACEFeatureEnabled(@"YTMACE.Preference.Shorts.DislikeCount") &&
+               YTMACEShortsHasDislikeView(actions)) {
+        expected = @"id.ytmace_dislike_button";
+    } else if (!YTMACEFeatureEnabled(@"YTMACE.Preference.Shorts.CommentsHidden")) {
+        expected = @"id.reel_comment_button";
+    } else if (!YTMACEFeatureEnabled(@"YTMACE.Preference.Shorts.ShareHidden")) {
+        expected = @"id.reel_share_button";
+    } else if (!YTMACEFeatureEnabled(@"YTMACE.Preference.Shorts.RemixHidden")) {
+        expected = @"id.reel_remix_button";
+    } else if (!YTMACEFeatureEnabled(@"YTMACE.Preference.Shorts.SoundHidden")) {
+        expected = @"id.reel_pivot_button";
+    }
+    if (expected == nil) return nil;
+    for (UIView *action in actions) {
+        if (YTMACEShortsPlaybackOverlay(action, root) == nil) continue;
+        if ([action.accessibilityIdentifier.lowercaseString
+                isEqualToString:expected]) {
+            return action;
+        }
+    }
+    return nil;
+}
+
+static UIView *YTMACEVisibleShortsPlaybackOverlay(UIView *root) {
+    NSString *className = NSStringFromClass(root.class);
+    if ([className containsString:@"ReelWatchPlaybackOverlayView"] &&
+        root.window != nil && !root.hidden && root.alpha > 0.05 &&
+        CGRectGetWidth(root.bounds) > 200.0 &&
+        CGRectGetHeight(root.bounds) > 300.0) {
+        return root;
+    }
+    for (UIView *subview in root.subviews) {
+        UIView *overlay = YTMACEVisibleShortsPlaybackOverlay(subview);
+        if (overlay != nil) return overlay;
+    }
+    return nil;
+}
+
+static UIView *YTMACECurrentShortsPlaybackOverlay(UIView *root) {
+    UIView *visibleOverlay = YTMACEVisibleShortsPlaybackOverlay(root);
+    if (visibleOverlay != nil) return visibleOverlay;
+    NSMutableArray<UIView *> *actions = [NSMutableArray array];
+    YTMACECollectShortsActions(root, root, YES, actions);
+    for (UIView *action in actions) {
+        UIView *overlay = YTMACEShortsPlaybackOverlay(action, root);
+        if (overlay != nil) return overlay;
+    }
+    return nil;
+}
+
+// The rail of one Short: its playback overlay, or the root if none is found.
+static UIView *YTMACEShortsRailGroup(UIView *action, UIView *root) {
+    return YTMACEShortsPlaybackOverlay(action, root) ?: root;
+}
+
+static void YTMACECollectRailWalk(UIView *view,
+                                  UIView *root,
+                                  const YTMACERailMetrics *metrics,
+                                  NSMutableArray<UIView *> *views) {
+    if (view.tag != YTMACEShortsDownloadTag &&
+        YTMACEIsShortsActionView(view, root, metrics) &&
+        // ⋯ sits above the rail, not in it, so closing gaps must not move it.
+        ![view.accessibilityIdentifier.lowercaseString containsString:@"more"]) {
+        // Judge "on screen" against the Short's own overlay, not the view being
+        // laid out. Several layout passes run with different roots; checking
+        // against a short root dropped the lower buttons and the passes
+        // disagreed, landing Like on the download button.
+        UIView *group = YTMACEShortsRailGroup(view, root);
+        CGRect frame = [view convertRect:view.bounds toView:group];
+        if (CGRectGetWidth(frame) > 20.0 && CGRectGetHeight(frame) > 20.0 &&
+            CGRectGetMidX(frame) > CGRectGetWidth(group.bounds) * 0.55 &&
+            CGRectGetMidY(frame) >= 0.0 &&
+            CGRectGetMidY(frame) <= CGRectGetHeight(group.bounds)) {
+            [views addObject:view];
+        }
+    }
+    for (UIView *subview in view.subviews) {
+        YTMACECollectRailWalk(subview, root, metrics, views);
+    }
+}
+
+static void YTMACECompactShortsRail(UIView *root) {
+    if (!YTMACEAnyShortsActionHidden()) return;
+    NSMutableArray<UIView *> *actions = [NSMutableArray array];
+    YTMACERailMetrics metrics = {0.0, 0.0, 0.0, NO};
+    YTMACECollectRailMetrics(root, root, &metrics);
+    YTMACECollectRailWalk(root, root, &metrics, actions);
+    for (UIView *action in actions) {
+        NSValue *baselineValue = objc_getAssociatedObject(
+            action, YTMACEShortsRailTransformAssociation);
+        if (baselineValue == nil) {
+            baselineValue = [NSValue valueWithCGAffineTransform:action.transform];
+            objc_setAssociatedObject(action,
+                YTMACEShortsRailTransformAssociation, baselineValue,
+                OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        action.transform = baselineValue.CGAffineTransformValue;
+    }
+    NSMutableString *railLog = [NSMutableString string];
+    for (UIView *action in actions) {
+        NSValue *baselineValue = objc_getAssociatedObject(
+            action, YTMACEShortsRailTransformAssociation);
+        CGFloat offset = 0.0;
+        if (!action.hidden) {
+            UIView *group = YTMACEShortsRailGroup(action, root);
+            CGFloat actionY = CGRectGetMinY(
+                [action convertRect:action.bounds toView:root]);
+            for (UIView *candidate in actions) {
+                if (!candidate.hidden) continue;
+                if (YTMACEShortsRailGroup(candidate, root) != group) continue;
+                CGFloat hiddenY = CGRectGetMinY(
+                    [candidate convertRect:candidate.bounds toView:root]);
+                if (hiddenY > actionY) {
+                    offset += 64.0;
+                }
+            }
+        }
+        action.transform = CGAffineTransformTranslate(
+            baselineValue.CGAffineTransformValue, 0.0, offset);
+        [railLog appendFormat:@" %@%@@%.0f+%.0f",
+            action.accessibilityIdentifier.length ? [action.accessibilityIdentifier stringByReplacingOccurrencesOfString:@"id.reel_" withString:@""] : @"save",
+            action.hidden ? @"(h)" : @"",
+            CGRectGetMinY([action convertRect:action.bounds toView:root]) - offset, offset];
+    }
+    static NSString *lastRailLog;
+    static NSUInteger railLogs;
+    if (![railLog isEqualToString:lastRailLog] && railLogs++ < 40) {
+        lastRailLog = [railLog copy];
+        YTMACEDebugLog(@"shorts", @"rail%@", railLog);
+    }
+}
+
+static void YTMACEPositionShortsDownload(UIView *host,
+                                         UIView *action,
+                                         UIButton *download) {
+    NSArray<NSLayoutConstraint *> *constraints = objc_getAssociatedObject(
+        download, YTMACEShortsDownloadConstraintsAssociation);
+    NSInteger position = [NSUserDefaults.standardUserDefaults
+        integerForKey:@"YTMACE.Preference.Shorts.DownloadPosition"];
+    BOOL legacyHost = [NSStringFromClass(host.class) containsString:@"ReelWatchPlaybackOverlayView"];
+    if (position == 0 && !legacyHost) {
+        if (constraints.count != 0) [NSLayoutConstraint deactivateConstraints:constraints];
+        download.translatesAutoresizingMaskIntoConstraints = YES;
+        UIEdgeInsets safe = host.safeAreaInsets;
+        download.frame = CGRectMake(round(CGRectGetWidth(host.bounds) - safe.right - 12.0 - 36.0),
+                                    round(safe.top + 65.0), 36.0, 36.0);
+        download.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleBottomMargin;
+        return;
+    }
+    if (position == 0) {
+        if (download.translatesAutoresizingMaskIntoConstraints) {
+            download.translatesAutoresizingMaskIntoConstraints = NO;
+        }
+        if (constraints == nil) {
+            constraints = @[
+                [download.widthAnchor constraintEqualToConstant:36.0],
+                [download.heightAnchor constraintEqualToConstant:36.0],
+                [download.trailingAnchor constraintEqualToAnchor:
+                    host.safeAreaLayoutGuide.trailingAnchor constant:-12.0],
+                [download.topAnchor constraintEqualToAnchor:
+                    host.safeAreaLayoutGuide.topAnchor constant:65.0]
+            ];
+            objc_setAssociatedObject(download,
+                YTMACEShortsDownloadConstraintsAssociation,
+                constraints, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        [NSLayoutConstraint activateConstraints:constraints];
+        [host layoutIfNeeded];
+        return;
+    }
+
+    if (constraints.count != 0) {
+        [NSLayoutConstraint deactivateConstraints:constraints];
+    }
+    download.translatesAutoresizingMaskIntoConstraints = YES;
+    CGFloat centerX = CGRectGetWidth(host.bounds) - 32.0;
+    CGFloat top = host.safeAreaInsets.top + 65.0;
+    if (action == nil && !CGRectIsEmpty(download.frame) &&
+        CGRectGetWidth(download.frame) >= 35.0) {
+        return;
+    }
+    if (action != nil) {
+        CGRect frame = [action convertRect:action.bounds toView:host];
+        centerX = CGRectGetMidX(frame);
+        top = CGRectGetMinY(frame) - 48.0;
+    }
+    top = MAX(host.safeAreaInsets.top + 52.0, top);
+    download.frame = CGRectMake(round(centerX - 18.0), round(top), 36.0, 36.0);
+    if (action != nil) {
+        // Switching tabs resizes the Shorts container, and YouTube moves the
+        // rail after this layout pass without running it again, which left
+        // Download where Like used to be. Place it again once things settle.
+        __weak UIView *weakHost = host;
+        __weak UIView *weakAction = action;
+        __weak UIButton *weakDownload = download;
+        for (NSNumber *delay in @[@0.05, @0.4]) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                UIView *h = weakHost;
+                UIView *a = weakAction;
+                UIButton *d = weakDownload;
+                if (h == nil || a == nil || d == nil || d.superview != h || a.window == nil) return;
+                CGRect frame = [a convertRect:a.bounds toView:h];
+                CGFloat settledTop = MAX(h.safeAreaInsets.top + 52.0, CGRectGetMinY(frame) - 48.0);
+                CGRect settled = CGRectMake(round(CGRectGetMidX(frame) - 18.0), round(settledTop), 36.0, 36.0);
+                if (!CGRectEqualToRect(settled, d.frame)) d.frame = settled;
+            });
+        }
+    }
+    download.autoresizingMask =
+        UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleTopMargin;
+}
+
+static NSString *YTMACEShortsHookKey(Class cls, SEL selector) {
+    return [NSString stringWithFormat:@"%@|%@", NSStringFromClass(cls),
+                                      NSStringFromSelector(selector)];
+}
+
+static IMP YTMACEShortsOriginal(id receiver, SEL selector,
+                                NSUInteger ordinal) {
+    NSUInteger candidate = 0;
+    for (Class cls = object_getClass(receiver); cls != Nil;
+         cls = class_getSuperclass(cls)) {
+        IMP original = (IMP)[YTMACEShortsOriginals[
+            YTMACEShortsHookKey(cls, selector)] pointerValue];
+        if (original != NULL &&
+            original != (IMP)YTMACEReelLayout &&
+            original != (IMP)YTMACEReelOverlayLayout &&
+            original != (IMP)YTMACEShortsControllerLayout &&
+            original != (IMP)YTMACEPausedLayout &&
+            original != (IMP)YTMACEInteractiveStickerLayout) {
+            if (candidate == ordinal) {
+                return original;
+            }
+            candidate++;
+        }
+    }
+    return NULL;
+}
+
+static void YTMACEInvokeShortsOriginal(id receiver, SEL selector) {
+    NSMutableDictionary *threadState = NSThread.currentThread.threadDictionary;
+    NSString *depthKey = [NSString stringWithFormat:
+        @"YTMACE.Shorts.%p.%@", receiver, NSStringFromSelector(selector)];
+    NSUInteger depth = [threadState[depthKey] unsignedIntegerValue];
+    IMP original = YTMACEShortsOriginal(receiver, selector, depth);
+    if (original == NULL) return;
+
+    threadState[depthKey] = @(depth + 1);
+    @try {
+        ((void (*)(id, SEL))original)(receiver, selector);
+    } @finally {
+        if (depth == 0) {
+            [threadState removeObjectForKey:depthKey];
+        } else {
+            threadState[depthKey] = @(depth);
+        }
+    }
+}
+
+static Method YTMACEShortsDirectMethod(Class cls, SEL selector) {
+    if (cls == Nil) return NULL;
+    unsigned int count = 0;
+    Method *methods = class_copyMethodList(cls, &count);
+    Method result = NULL;
+    for (unsigned int index = 0; index < count; index++) {
+        if (method_getName(methods[index]) == selector) {
+            result = methods[index];
+            break;
+        }
+    }
+    free(methods);
+    return result;
+}
+
+static BOOL YTMACEShortsIsReplacement(IMP implementation) {
+    return implementation == (IMP)YTMACEReelLayout ||
+        implementation == (IMP)YTMACEReelOverlayLayout ||
+        implementation == (IMP)YTMACEShortsControllerLayout ||
+        implementation == (IMP)YTMACEPausedLayout ||
+        implementation == (IMP)YTMACEInteractiveStickerLayout;
+}
+
+static id YTMACEShortsObject(id receiver, NSString *name) {
+    SEL selector = NSSelectorFromString(name);
+    return [receiver respondsToSelector:selector]
+        ? ((id (*)(id, SEL))objc_msgSend)(receiver, selector) : nil;
+}
+
+static id YTMACEShortsResponseFromObject(id object,
+                                         NSHashTable *visited,
+                                         NSUInteger depth) {
+    if (object == nil || depth > 7 || [visited containsObject:object]) {
+        return nil;
+    }
+    [visited addObject:object];
+    id response = YTMACEShortsObject(object, @"contentPlayerResponse") ?:
+        YTMACEShortsObject(object, @"playerResponse");
+    if (response != nil) {
+        return response;
+    }
+    for (NSString *name in @[@"_youtubeiOSPlayerViewController", @"parentResponder",
+                              @"parentViewController", @"eventsDelegate",
+                              @"playbackController", @"activeVideoPlayerOverlay"]) {
+        id related = YTMACEShortsObject(object, name);
+        response = YTMACEShortsResponseFromObject(related, visited, depth + 1);
+        if (response != nil) {
+            return response;
+        }
+    }
+    if ([object isKindOfClass:UIResponder.class]) {
+        return YTMACEShortsResponseFromObject(
+            ((UIResponder *)object).nextResponder, visited, depth + 1);
+    }
+    return nil;
+}
+
+static NSMutableDictionary<NSString *, NSNumber *> *YTMACEShortsBarrenClasses;
+
+static id YTMACEShortsPlayerResponseFromObject(id object) {
+    if (object == nil) return nil;
+    NSString *name = NSStringFromClass([object class]);
+    if (YTMACEShortsBarrenClasses == nil) {
+        YTMACEShortsBarrenClasses = [NSMutableDictionary dictionary];
+    }
+    if (YTMACEShortsBarrenClasses[name].integerValue >= 3) return nil;
+
+    NSHashTable *visited = [NSHashTable hashTableWithOptions:
+        NSPointerFunctionsObjectPointerPersonality];
+    id result = YTMACEShortsResponseFromObject(object, visited, 0);
+    if (result != nil) {
+        [YTMACEShortsBarrenClasses removeObjectForKey:name];
+    } else {
+        YTMACEShortsBarrenClasses[name] =
+            @(YTMACEShortsBarrenClasses[name].integerValue + 1);
+    }
+    return result;
+}
+
+@interface YTMACEShortsDownloadTarget : NSObject
++ (instancetype)sharedTarget;
+- (void)downloadTapped:(UIButton *)sender;
+@end
+
+@implementation YTMACEShortsDownloadTarget
++ (instancetype)sharedTarget {
+    static YTMACEShortsDownloadTarget *target;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ target = [YTMACEShortsDownloadTarget new]; });
+    return target;
+}
+- (void)downloadTapped:(UIButton *)sender {
+    [YTMACEShortsBarrenClasses removeAllObjects];
+    id fromView = YTMACEShortsPlayerResponseFromObject(sender);
+    id response = fromView ?: YTMACELatestShortsPlayerResponse;
+    YTMACEDownloadCoordinator.sharedCoordinator.playerResponse = response;
+    [YTMACEDownloadCoordinator.sharedCoordinator
+        showShortsDownloadMenuFromView:sender];
+}
+@end
+
+static double YTMACEShortsDouble(id receiver, NSArray<NSString *> *names) {
+    for (NSString *name in names) {
+        SEL selector = NSSelectorFromString(name);
+        if ([receiver respondsToSelector:selector]) {
+            return ((double (*)(id, SEL))objc_msgSend)(receiver, selector);
+        }
+    }
+    return 0.0;
+}
+
+static id YTMACEShortsParent(id receiver) {
+    SEL selector = NSSelectorFromString(@"parentViewController");
+    return [receiver respondsToSelector:selector]
+        ? ((id (*)(id, SEL))objc_msgSend)(receiver, selector)
+        : nil;
+}
+
+static id YTMACEFindShortsController(id receiver) {
+    id current = receiver;
+    for (NSInteger index = 0; current != nil && index < 10; index++) {
+        NSString *name = NSStringFromClass([current class]).lowercaseString;
+        if ([name containsString:@"shorts"] || [name containsString:@"reel"]) {
+            return current;
+        }
+        id parent = YTMACEShortsParent(current);
+        if (parent != nil && parent != current) {
+            current = parent;
+        } else if ([current isKindOfClass:UIResponder.class]) {
+            current = ((UIResponder *)current).nextResponder;
+        } else {
+            break;
+        }
+    }
+    return nil;
+}
+
+static BOOL YTMACEAdvanceShort(id controller, id sender) {
+    for (NSString *name in @[
+        @"reelContentViewRequestsAdvanceToNextVideo:",
+        @"advanceToNextVideo:",
+        @"advanceToNextVideo",
+        @"scrollToNextVideo"
+    ]) {
+        SEL selector = NSSelectorFromString(name);
+        Method method = class_getInstanceMethod([controller class], selector);
+        if (method == NULL) {
+            continue;
+        }
+        if (method_getNumberOfArguments(method) == 3) {
+            ((void (*)(id, SEL, id))objc_msgSend)(controller, selector, sender);
+        } else {
+            ((void (*)(id, SEL))objc_msgSend)(controller, selector);
+        }
+        return YES;
+    }
+    SEL reelAdvance = NSSelectorFromString(@"advanceToNextReelWithTransitionType:");
+    id current = controller;
+    for (NSInteger depth = 0; current != nil && depth < 8; depth++) {
+        Method method = class_getInstanceMethod([current class], reelAdvance);
+        if (method != NULL) {
+            char type[8] = {0};
+            method_getArgumentType(method, 2, type, sizeof(type));
+            if (strchr("qQiIlL", type[0]) != NULL && type[1] == 0) {
+                ((void (*)(id, SEL, long long))objc_msgSend)(current, reelAdvance, 0);
+                return YES;
+            }
+        }
+        id parent = YTMACEShortsParent(current);
+        current = parent != nil && parent != current ? parent
+            : ([current isKindOfClass:UIResponder.class] ? ((UIResponder *)current).nextResponder : nil);
+    }
+    UIView *view = [controller isKindOfClass:UIViewController.class] ? ((UIViewController *)controller).view : nil;
+    for (UIView *candidate = view.superview; candidate != nil; candidate = candidate.superview) {
+        if (![candidate isKindOfClass:UIScrollView.class]) continue;
+        UIScrollView *pager = (UIScrollView *)candidate;
+        CGFloat page = CGRectGetHeight(pager.bounds);
+        if (page < 100.0 || page < CGRectGetHeight(view.bounds) * 0.9) continue;
+        CGFloat next = round(pager.contentOffset.y / page) * page + page;
+        if (next > pager.contentSize.height - page + 1.0) break;
+        [pager setContentOffset:CGPointMake(pager.contentOffset.x, next) animated:YES];
+        return YES;
+    }
+    return NO;
+}
+
+static void YTMACEUpdateShortsProgress(void) {
+    BOOL enabled = YTMACEFeatureEnabled(@"shortsProgress");
+    CGFloat ratio = YTMACELastShortsDuration > 0.0
+        ? (CGFloat)MIN(1.0, MAX(0.0, YTMACELastShortsTime / YTMACELastShortsDuration))
+        : 0.0;
+    for (UIView *view in YTMACEReelViews.allObjects) {
+        CALayer *track = objc_getAssociatedObject(view, YTMACEShortsTrackAssociation);
+        CALayer *fill = objc_getAssociatedObject(view, YTMACEShortsFillAssociation);
+        track.hidden = !enabled;
+        fill.hidden = !enabled;
+        if (enabled) {
+            CGFloat height = 3.0;
+            track.frame = CGRectMake(0.0,
+                                     MAX(0.0, CGRectGetHeight(view.bounds) - height),
+                                     CGRectGetWidth(view.bounds),
+                                     height);
+            fill.frame = CGRectMake(0.0, 0.0,
+                                    CGRectGetWidth(track.bounds) * ratio,
+                                    height);
+            YTMACEStyleProgressLayer(fill, CGRectGetWidth(track.bounds));
+        }
+    }
+}
+
+@interface YTMACEShortsPinchTarget : NSObject <UIGestureRecognizerDelegate>
+@end
+
+@implementation YTMACEShortsPinchTarget
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
+    if ([other isKindOfClass:UIPinchGestureRecognizer.class]) return NO;
+    if ([other.view isKindOfClass:UIScrollView.class] &&
+        other == ((UIScrollView *)other.view).panGestureRecognizer) return NO;
+    return YES;
+}
+
+- (void)stopPagerUnder:(UIView *)view {
+    UIScrollView *pager = nil;
+    for (UIView *candidate = view.superview; candidate != nil; candidate = candidate.superview) {
+        if ([candidate isKindOfClass:UIScrollView.class]) {
+            pager = (UIScrollView *)candidate;
+            break;
+        }
+    }
+    if (pager == nil) return;
+    CGFloat page = CGRectGetHeight(pager.bounds);
+    CGPoint offset = pager.contentOffset;
+    pager.panGestureRecognizer.enabled = NO;
+    pager.panGestureRecognizer.enabled = YES;
+    if (page > 1.0) {
+        CGFloat snapped = round(offset.y / page) * page;
+        if (fabs(snapped - offset.y) > 0.5) [pager setContentOffset:CGPointMake(offset.x, snapped) animated:YES];
+    }
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gesture shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
+    if (![other isKindOfClass:UIPinchGestureRecognizer.class] || other == gesture) return NO;
+    return YES;
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
+    return YTMACEFeatureEnabled(@"YTMACE.Preference.Shorts.PinchFullscreen");
+}
+
+- (void)pinched:(UIPinchGestureRecognizer *)pinch {
+    if (pinch.state == UIGestureRecognizerStateBegan) {
+        [self stopPagerUnder:pinch.view];
+        return;
+    }
+    if (pinch.state != UIGestureRecognizerStateEnded) return;
+    BOOL active = YTMACEShortsNewFullscreenActive();
+    if (pinch.scale > 1.0 && !active) {
+        YTMACESetShortsNewFullscreen(pinch.view, YES);
+    } else if (pinch.scale < 1.0 && active) {
+        YTMACESetShortsNewFullscreen(pinch.view, NO);
+    }
+}
+@end
+
+static const void *YTMACEShortsPinchAssociation = &YTMACEShortsPinchAssociation;
+static const void *YTMACEShortsRetryAssociation = &YTMACEShortsRetryAssociation;
+static void YTMACEConfigureReelView(UIView *receiver, BOOL showDownload);
+static IMP OriginalReelElementLayout;
+
+// The Shorts top bar is its own element, so the Top Bar toggles for
+// Messages and Search are applied here too. The buttons have no ids and
+// localized labels, so they're matched by icon name.
+extern "C" NSString *YTMACEElementIconName(UIView *view);
+extern "C" void YTMACEEnsureElementIconNames(void);
+
+static UIView *YTMACEShortsTopBar(UIView *view, NSUInteger depth) {
+    if ([view.accessibilityIdentifier isEqualToString:@"eml.top_bar"]) return view;
+    if (depth >= 4) return nil;
+    for (UIView *child in view.subviews) {
+        UIView *bar = YTMACEShortsTopBar(child, depth + 1);
+        if (bar != nil) return bar;
+    }
+    return nil;
+}
+
+static NSString *YTMACEShortsTopBarHideKey(UIView *icon) {
+    NSString *name = YTMACEElementIconName(icon).lastPathComponent.lowercaseString;
+    if ([name hasPrefix:@"bubble_stack"]) return @"YTMACE.Preference.Navigation.MessagesHidden";
+    if ([name containsString:@"search"]) return @"YTMACE.Preference.Navigation.SearchHidden";
+    return nil;
+}
+
+extern "C" void YTMACEApplyShortsTopBarView(UIView *bar) {
+    if (bar == nil) return;
+    NSMutableArray<UIView *> *icons = [NSMutableArray array];
+    for (UIView *child in bar.subviews) {
+        CGSize size = child.bounds.size;
+        if (size.width > 0.0 && size.width <= 48.0 && size.height <= 48.0) [icons addObject:child];
+    }
+    [icons sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
+        return a.center.x < b.center.x ? NSOrderedAscending
+            : (a.center.x > b.center.x ? NSOrderedDescending : NSOrderedSame);
+    }];
+    NSMutableSet<UIView *> *removed = [NSMutableSet set];
+    for (UIView *icon in icons) {
+        NSString *key = YTMACEShortsTopBarHideKey(icon);
+        if (key == nil) continue;
+        BOOL hidden = YTMACEFeatureEnabled(key);
+        YTMACESetShortsHidden(icon, hidden);
+        if (hidden) [removed addObject:icon];
+    }
+    // Slide the buttons left of a hidden one over so there's no gap.
+    CGFloat shift = 0.0;
+    for (NSInteger i = (NSInteger)icons.count - 1; i >= 0; i--) {
+        UIView *icon = icons[(NSUInteger)i];
+        BOOL gone = [removed containsObject:icon];
+        if (gone && (NSUInteger)i + 1 < icons.count) {
+            shift += icons[(NSUInteger)i + 1].center.x - icon.center.x;
+        }
+        icon.transform = gone || shift == 0.0
+            ? CGAffineTransformIdentity
+            : CGAffineTransformMakeTranslation(shift, 0.0);
+    }
+}
+
+// The buttons are often added after this layout, so the display view
+// hook in ContentVisibilityHooks also calls in when one is added.
+extern "C" void YTMACEShortsTopBarChildMoved(UIView *view) {
+    UIView *bar = [view.accessibilityIdentifier isEqualToString:@"eml.top_bar"]
+        ? view
+        : ([view.superview.accessibilityIdentifier isEqualToString:@"eml.top_bar"] ? view.superview : nil);
+    if (bar == nil) return;
+    __weak UIView *weakBar = bar;
+    [NSOperationQueue.mainQueue addOperationWithBlock:^{
+        YTMACEApplyShortsTopBarView(weakBar);
+    }];
+}
+
+static const void *YTMACELensElementAssociation = &YTMACELensElementAssociation;
+
+// The "Lens" pill YouTube shows in the middle of a paused Short is its own
+// element (lens_paused_state.eml). Checked once per renderer, since these
+// views are reused for other elements.
+static BOOL YTMACEIsLensElement(UIView *receiver) {
+    if (![receiver respondsToSelector:@selector(elementRenderer)]) return NO;
+    id renderer = ((id (*)(id, SEL))objc_msgSend)(receiver, @selector(elementRenderer));
+    if (renderer == nil) return NO;
+    NSArray *cached = objc_getAssociatedObject(receiver, YTMACELensElementAssociation);
+    if (cached.count == 2 && cached[0] == renderer) return [cached[1] boolValue];
+    BOOL lens = NO;
+    if ([renderer respondsToSelector:@selector(data)]) {
+        NSData *data = ((NSData *(*)(id, SEL))objc_msgSend)(renderer, @selector(data));
+        static const char marker[] = "lens_paused_state";
+        lens = data.length != 0 && memmem(data.bytes, data.length, marker, sizeof(marker) - 1) != NULL;
+    }
+    objc_setAssociatedObject(receiver, YTMACELensElementAssociation, @[renderer, @(lens)],
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return lens;
+}
+
+// YouTube shows and hides this view itself when you pause, so the element
+// inside it is what gets hidden.
+static void YTMACEApplyLensVisibility(UIView *receiver) {
+    if (![receiver respondsToSelector:@selector(elementView)]) return;
+    UIView *element = ((id (*)(id, SEL))objc_msgSend)(receiver, @selector(elementView));
+    if (![element isKindOfClass:UIView.class]) return;
+    YTMACESetShortsHidden(element, YTMACEFeatureEnabled(@"YTMACE.Preference.Shorts.LensHidden") &&
+                                   YTMACEIsLensElement(receiver));
+}
+
+// The Lens pill is swapped into an element view that's already laid out, so
+// check again whenever the element changes.
+static IMP OriginalElementUpdate;
+static void YTMACEElementUpdate(UIView *receiver, SEL selector, id renderer, id responder) {
+    ((void (*)(id, SEL, id, id))OriginalElementUpdate)(receiver, selector, renderer, responder);
+    YTMACEApplyLensVisibility(receiver);
+}
+
+static IMP OriginalAsyncElementUpdate;
+static void YTMACEAsyncElementUpdate(UIView *receiver, SEL selector, id renderer, id responder, id block) {
+    ((void (*)(id, SEL, id, id, id))OriginalAsyncElementUpdate)(receiver, selector, renderer, responder, block);
+    YTMACEApplyLensVisibility(receiver);
+}
+
+static void YTMACEReelElementLayout(UIView *receiver, SEL selector) {
+    if (OriginalReelElementLayout != NULL) ((void (*)(id, SEL))OriginalReelElementLayout)(receiver, selector);
+    YTMACEApplyLensVisibility(receiver);
+    YTMACEApplyShortsTopBarView(YTMACEShortsTopBar(receiver, 0));
+    if (!YTMACEShortsNewFullscreenActive() || receiver.alpha <= 0.01 || receiver.window == nil) return;
+    Class containerClass = NSClassFromString(@"YTReelContainerView");
+    UIView *container = receiver.superview;
+    for (NSUInteger depth = 0; container != nil && depth < 8 && ![container isKindOfClass:containerClass]; depth++) {
+        container = container.superview;
+    }
+    if (![container isKindOfClass:containerClass]) return;
+    YTMACERegisterFadedShortsContainer(container);
+    YTMACEFadeShortsElement(receiver);
+}
+
+static void YTMACEPrepareNewShortsContainer(UIView *receiver) {
+    if (![NSStringFromClass(receiver.class) isEqualToString:@"YTReelContainerView"]) return;
+    if (objc_getAssociatedObject(receiver, YTMACEShortsPinchAssociation) == nil) {
+        static YTMACEShortsPinchTarget *target;
+        if (target == nil) target = [YTMACEShortsPinchTarget new];
+        UIPinchGestureRecognizer *pinch = [[UIPinchGestureRecognizer alloc] initWithTarget:target
+                                                                                    action:@selector(pinched:)];
+        pinch.delegate = target;
+        pinch.cancelsTouchesInView = NO;
+        [receiver addGestureRecognizer:pinch];
+        objc_setAssociatedObject(receiver, YTMACEShortsPinchAssociation, pinch, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
+static void YTMACEConfigureReelView(UIView *receiver, BOOL showDownload) {
+    [YTMACEReelViews addObject:receiver];
+    YTMACEPrepareNewShortsContainer(receiver);
+    CALayer *track = objc_getAssociatedObject(receiver, YTMACEShortsTrackAssociation);
+    CALayer *fill = objc_getAssociatedObject(receiver, YTMACEShortsFillAssociation);
+    if (track == nil) {
+        track = [CALayer layer];
+        track.backgroundColor = [UIColor colorWithWhite:0.45 alpha:0.55].CGColor;
+        track.zPosition = 10000.0;
+        fill = [CALayer layer];
+        fill.backgroundColor = UIColor.redColor.CGColor;
+        objc_setAssociatedObject(receiver, YTMACEShortsFillAssociation,
+                                 fill, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [track addSublayer:fill];
+        [receiver.layer addSublayer:track];
+        objc_setAssociatedObject(receiver, YTMACEShortsTrackAssociation,
+                                 track, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(receiver, YTMACEShortsFillAssociation,
+                                 fill, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (showDownload) {
+        YTMACEApplyShortsActionVisibility(receiver);
+        YTMACECompactShortsRail(receiver);
+    }
+    BOOL visibleHost = receiver.window != nil && !receiver.hidden &&
+        receiver.alpha > 0.05 && CGRectGetWidth(receiver.bounds) > 200.0 &&
+        CGRectGetHeight(receiver.bounds) > 300.0;
+    UIView *action = showDownload && visibleHost
+        ? YTMACEVisibleShortsAction(receiver)
+        : nil;
+    UIView *downloadHost = action == nil
+        ? YTMACECurrentShortsPlaybackOverlay(receiver)
+        : YTMACEShortsPlaybackOverlay(action, receiver);
+    if (![NSStringFromClass(downloadHost.class) containsString:@"ReelWatchPlaybackOverlayView"]) {
+        Class containerClass = NSClassFromString(@"YTReelContainerView");
+        UIView *container = nil;
+        for (UIView *candidate = action ?: receiver; candidate != nil; candidate = candidate.superview) {
+            if (containerClass != Nil && [candidate isKindOfClass:containerClass]) {
+                container = candidate;
+                break;
+            }
+        }
+        if (container == nil && containerClass != Nil && [receiver isKindOfClass:containerClass]) container = receiver;
+        if (container != nil && showDownload && visibleHost) downloadHost = container;
+        else if (container == nil && downloadHost != nil &&
+                 ![NSStringFromClass(downloadHost.class) containsString:@"ReelWatchPlaybackOverlayView"]) downloadHost = nil;
+    }
+    UIButton *download = objc_getAssociatedObject(
+        downloadHost, YTMACEShortsDownloadAssociation);
+    if (showDownload && visibleHost && downloadHost != nil &&
+        download == nil) {
+        download = [UIButton buttonWithType:UIButtonTypeSystem];
+        download.tag = YTMACEShortsDownloadTag;
+        download.accessibilityIdentifier = @"YTMACE Shorts Download";
+        download.accessibilityLabel = YTMACELocalized(@"Download Short");
+        download.tintColor = UIColor.whiteColor;
+        [download setImage:YTMACEDownloadGlyphImage()
+                  forState:UIControlStateNormal];
+        UIImageSymbolConfiguration *configuration =
+            [UIImageSymbolConfiguration configurationWithPointSize:20.0
+                                                            weight:UIImageSymbolWeightMedium];
+        [download setPreferredSymbolConfiguration:configuration
+                                  forImageInState:UIControlStateNormal];
+        download.layer.shadowColor = UIColor.blackColor.CGColor;
+        download.layer.shadowOpacity = 0.55;
+        download.layer.shadowRadius = 4.0;
+        download.layer.shadowOffset = CGSizeMake(0.0, 2.0);
+        download.translatesAutoresizingMaskIntoConstraints = NO;
+        [download addTarget:YTMACEShortsDownloadTarget.sharedTarget
+                     action:@selector(downloadTapped:)
+           forControlEvents:UIControlEventTouchUpInside];
+        [downloadHost addSubview:download];
+        objc_setAssociatedObject(downloadHost, YTMACEShortsDownloadAssociation,
+            download, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (download != nil && download.superview == downloadHost) {
+        if (action != nil) {
+            objc_setAssociatedObject(download,
+                YTMACEShortsDownloadAnchoredAssociation, @YES,
+                OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        BOOL railMode = [NSUserDefaults.standardUserDefaults
+            integerForKey:@"YTMACE.Preference.Shorts.DownloadPosition"] != 0;
+        BOOL anchored = [objc_getAssociatedObject(download,
+            YTMACEShortsDownloadAnchoredAssociation) boolValue];
+        BOOL legacyHost = [NSStringFromClass(downloadHost.class) containsString:@"ReelWatchPlaybackOverlayView"];
+        download.hidden = !YTMACEDownloadsEnabled() ||
+            (railMode && !anchored && (legacyHost || !YTMACEShortsNewFullscreenActive()));
+        YTMACEPositionShortsDownload(downloadHost, action, download);
+        [downloadHost bringSubviewToFront:download];
+        NSMutableArray<UIView *> *stack =
+            [NSMutableArray arrayWithObject:downloadHost];
+        NSUInteger duplicates = 0;
+        while (stack.count != 0) {
+            UIView *candidate = stack.lastObject;
+            [stack removeLastObject];
+            for (UIView *subview in candidate.subviews) {
+                if (subview.tag == YTMACEShortsDownloadTag &&
+                    subview != download) {
+                    duplicates++;
+                    [subview removeFromSuperview];
+                } else {
+                    [stack addObject:subview];
+                }
+            }
+        }
+        (void)duplicates;
+    }
+    if (showDownload && download != nil && download.hidden && YTMACEDownloadsEnabled() && action == nil &&
+        downloadHost != nil) {
+        NSUInteger retries = [objc_getAssociatedObject(downloadHost, YTMACEShortsRetryAssociation) unsignedIntegerValue];
+        if (retries < 4) {
+            objc_setAssociatedObject(downloadHost, YTMACEShortsRetryAssociation, @(retries + 1),
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            static const double delays[] = {0.3, 0.7, 1.5, 3.0};
+            __weak UIView *weakReceiver = receiver;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delays[retries] * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                UIView *strongReceiver = weakReceiver;
+                if (strongReceiver.window != nil) YTMACEConfigureReelView(strongReceiver, YES);
+            });
+        }
+    } else if (download != nil && !download.hidden) {
+        objc_setAssociatedObject(downloadHost, YTMACEShortsRetryAssociation, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    static NSTimeInterval lastResolve = 0.0;
+    NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+    if (YTMACELatestShortsPlayerResponse == nil || now - lastResolve > 0.5) {
+        lastResolve = now;
+        id response = YTMACEShortsPlayerResponseFromObject(receiver);
+        if (response != nil) {
+            YTMACELatestShortsPlayerResponse = response;
+        }
+    }
+    YTMACEUpdateShortsProgress();
+}
+
+static void YTMACEReelLayout(UIView *receiver, SEL selector) {
+    YTMACEInvokeShortsOriginal(receiver, selector);
+    YTMACEConfigureReelView(receiver, NO);
+}
+
+static void YTMACEReelOverlayLayout(UIView *receiver, SEL selector) {
+    YTMACEInvokeShortsOriginal(receiver, selector);
+    YTMACEConfigureReelView(receiver, YES);
+}
+
+static void YTMACEShortsControllerLayout(UIViewController *receiver,
+                                         SEL selector) {
+    YTMACEInvokeShortsOriginal(receiver, selector);
+    YTMACEConfigureReelView(receiver.view, YES);
+    if (![objc_getAssociatedObject(receiver,
+            YTMACEShortsInitialRefreshAssociation) boolValue]) {
+        objc_setAssociatedObject(receiver,
+            YTMACEShortsInitialRefreshAssociation, @YES,
+            OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        __weak UIViewController *weakReceiver = receiver;
+        for (NSNumber *delay in @[@0.08, @0.30]) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+                (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
+                dispatch_get_main_queue(), ^{
+                    UIViewController *controller = weakReceiver;
+                    if (controller.view.window != nil) {
+                        YTMACEConfigureReelView(controller.view, YES);
+                    }
+                });
+        }
+    }
+}
+
+static void YTMACEPausedLayout(UIView *receiver, SEL selector) {
+    YTMACEInvokeShortsOriginal(receiver, selector);
+    BOOL hidden = YTMACEFeatureEnabled(@"YTMACE.Preference.Shorts.PauseCardHidden");
+    YTMACESetShortsHidden(receiver, hidden);
+}
+
+static void YTMACEInteractiveStickerLayout(UIView *receiver, SEL selector) {
+    YTMACEInvokeShortsOriginal(receiver, selector);
+    NSString *token = [NSString stringWithFormat:@"%@ %@ %@",
+        NSStringFromClass(receiver.class).lowercaseString,
+        receiver.accessibilityIdentifier.lowercaseString ?: @"",
+        receiver.description.lowercaseString ?: @""];
+    BOOL product = YTMACEFeatureEnabled(@"YTMACE.Preference.Overlay.ProductsHidden") &&
+        ([token containsString:@"product"] ||
+         [token containsString:@"shopping"]);
+    BOOL stickerAd = YTMACEFeatureEnabled(@"YTMACE.Preference.Shorts.StickerAdsHidden") &&
+        (([token containsString:@"sticker"] &&
+          ([token containsString:@"sponsor"] ||
+           [token containsString:@"promot"] ||
+           [token containsString:@"brand"] ||
+           [token containsString:@"product"])) ||
+         [token containsString:@"shorts_ads_shopping"]);
+    YTMACESetShortsHidden(receiver, product || stickerAd);
+}
+
+static void YTMACEInstallShortsLayout(NSString *className, IMP replacement) {
+    Class cls = NSClassFromString(className);
+    SEL selector = @selector(layoutSubviews);
+    if (YTMACEShortsDirectMethod(cls, selector) == NULL) return;
+    NSString *key = YTMACEShortsHookKey(cls, selector);
+    if ([YTMACEShortsInstalledHooks containsObject:key]) return;
+    IMP current = method_getImplementation(class_getInstanceMethod(cls, selector));
+    if (YTMACEShortsIsReplacement(current)) return;
+    IMP original = NULL;
+    if (YTMACEInstallInstanceHook(className, @"layoutSubviews",
+                                  replacement, &original) &&
+        original != NULL && !YTMACEShortsIsReplacement(original)) {
+        YTMACEShortsOriginals[key] =
+            [NSValue valueWithPointer:(const void *)original];
+        [YTMACEShortsInstalledHooks addObject:key];
+    }
+}
+
+static void YTMACEInstallShortsController(NSString *className) {
+    SEL selector = @selector(viewDidLayoutSubviews);
+    Class cls = NSClassFromString(className);
+    if (YTMACEShortsDirectMethod(cls, selector) == NULL) return;
+    NSString *key = YTMACEShortsHookKey(cls, selector);
+    if ([YTMACEShortsInstalledHooks containsObject:key]) return;
+    IMP current = method_getImplementation(class_getInstanceMethod(cls, selector));
+    if (YTMACEShortsIsReplacement(current)) return;
+    IMP original = NULL;
+    if (YTMACEInstallInstanceHook(className,
+                                  NSStringFromSelector(selector),
+                                  (IMP)YTMACEShortsControllerLayout,
+                                  &original) && original != NULL &&
+        !YTMACEShortsIsReplacement(original)) {
+        YTMACEShortsOriginals[key] =
+            [NSValue valueWithPointer:(const void *)original];
+        [YTMACEShortsInstalledHooks addObject:key];
+    }
+}
+
+static const void *YTMACEShortsLoopAssociation = &YTMACEShortsLoopAssociation;
+
+// Comments (or the description) are open over the Short.
+static BOOL YTMACEShortsPanelOpen(id shorts) {
+    if (!YTMACEFeatureEnabled(@"YTMACE.Preference.Shorts.AutoScrollWaitForComments")) return NO;
+    UIWindow *window = [shorts isKindOfClass:UIViewController.class]
+        ? ((UIViewController *)shorts).view.window : nil;
+    if (window == nil) return NO;
+    static Class panelClass;
+    if (panelClass == Nil) panelClass = NSClassFromString(@"YTEngagementPanelView");
+    if (panelClass == Nil) return NO;
+    NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:window];
+    while (stack.count != 0) {
+        UIView *view = stack.lastObject;
+        [stack removeLastObject];
+        if (view.hidden || view.alpha < 0.01) continue;
+        if ([view isKindOfClass:panelClass]) {
+            CGRect frame = [view convertRect:view.bounds toView:nil];
+            if (CGRectGetHeight(CGRectIntersection(frame, window.bounds)) > 40.0) return YES;
+            continue;
+        }
+        [stack addObjectsFromArray:view.subviews];
+    }
+    return NO;
+}
+
+static void YTMACEShortsTimeChanged(NSNotification *notification) {
+    id player = notification.object;
+    id shorts = YTMACEFindShortsController(player);
+    if (shorts == nil) {
+        return;
+    }
+    static CFTimeInterval lastLookup = 0.0;
+    if (YTMACELatestShortsPlayerResponse == nil ||
+        CACurrentMediaTime() - lastLookup > 1.0) {
+        lastLookup = CACurrentMediaTime();
+        id response = YTMACEShortsPlayerResponseFromObject(player) ?:
+            YTMACEShortsPlayerResponseFromObject(shorts);
+        if (response != nil) {
+            YTMACELatestShortsPlayerResponse = response;
+        }
+    }
+    double time = [notification.userInfo[@"time"] doubleValue];
+    double duration = YTMACEShortsDouble(player, @[
+        @"currentVideoTotalMediaTime",
+        @"currentVideoTotalTime",
+        @"currentVideoDuration",
+        @"totalMediaTime"
+    ]);
+    YTMACELastShortsTime = time;
+    YTMACELastShortsDuration = duration;
+    YTMACEUpdateShortsProgress();
+
+    if (YTMACEShortsLimitReached()) {
+        return;
+    }
+    if (!YTMACEFeatureEnabled(@"autoSkipShorts") && YTMACEFeatureEnabled(@"YTMACE.Preference.Shorts.LoopDisabled") &&
+        duration > 1.0) {
+        if (time < duration * 0.5) {
+            objc_setAssociatedObject(shorts, YTMACEShortsLoopAssociation, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        } else if (time >= duration - 0.3 &&
+                   ![objc_getAssociatedObject(shorts, YTMACEShortsLoopAssociation) boolValue]) {
+            objc_setAssociatedObject(shorts, YTMACEShortsLoopAssociation, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            SEL pause = NSSelectorFromString(@"pause");
+            if ([player respondsToSelector:pause]) ((void (*)(id, SEL))objc_msgSend)(player, pause);
+        }
+        return;
+    }
+    if (!YTMACEFeatureEnabled(@"autoSkipShorts") || duration <= 1.0) {
+        return;
+    }
+    const double previous =
+        [objc_getAssociatedObject(shorts, YTMACEShortsLastTimeAssociation) doubleValue];
+    objc_setAssociatedObject(shorts, YTMACEShortsLastTimeAssociation, @(time),
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    // Wait for the real end: either the last frames, or the jump back to the
+    // start when the Short loops.
+    const BOOL ended = time >= duration - 0.08 ||
+        (previous >= duration - 1.0 && time < 1.0);
+    if (!ended) {
+        if (time < duration * 0.5 && time >= 1.0) {
+            objc_setAssociatedObject(shorts, YTMACEShortsSkipAssociation, nil,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        return;
+    }
+    if ([objc_getAssociatedObject(shorts, YTMACEShortsSkipAssociation) boolValue]) {
+        return;
+    }
+    // Hold off while comments are open; the next loop end tries again.
+    if (YTMACEShortsPanelOpen(shorts)) return;
+    objc_setAssociatedObject(shorts, YTMACEShortsSkipAssociation, @YES,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    id delayValue = YTMACEPreferenceObject(@"YTMACE.Preference.Shorts.AutoScrollDelay");
+    const double delay = [delayValue respondsToSelector:@selector(doubleValue)]
+        ? MAX(0.0, MIN([delayValue doubleValue], 5.0)) : 0.0;
+    if (delay <= 0.0) {
+        if (!YTMACEAdvanceShort(shorts, player)) {
+            objc_setAssociatedObject(shorts, YTMACEShortsSkipAssociation, nil,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        return;
+    }
+    __weak id weakShorts = shorts;
+    __weak id weakPlayer = player;
+    SEL videoGetter = NSSelectorFromString(@"currentVideoID");
+    id videoID = [player respondsToSelector:videoGetter]
+        ? ((id (*)(id, SEL))objc_msgSend)(player, videoGetter) : nil;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        id strongShorts = weakShorts;
+        id strongPlayer = weakPlayer;
+        if (strongShorts == nil || strongPlayer == nil ||
+            !YTMACEFeatureEnabled(@"autoSkipShorts")) {
+            return;
+        }
+        // Skip if the user already moved to another Short.
+        id nowID = [strongPlayer respondsToSelector:videoGetter]
+            ? ((id (*)(id, SEL))objc_msgSend)(strongPlayer, videoGetter) : nil;
+        if (videoID != nil && ![videoID isEqual:nowID]) return;
+        if (YTMACEShortsPanelOpen(strongShorts)) {
+            objc_setAssociatedObject(strongShorts, YTMACEShortsSkipAssociation, nil,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            return;
+        }
+        if (!YTMACEAdvanceShort(strongShorts, strongPlayer)) {
+            objc_setAssociatedObject(strongShorts, YTMACEShortsSkipAssociation, nil,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    });
+}
+
+void YTMACEInstallShortsHooks(void) {
+    YTMACEEnsureElementIconNames();
+    if (YTMACEReelViews == nil) {
+        YTMACEReelViews = [NSHashTable weakObjectsHashTable];
+        YTMACEShortsOriginals = [NSMutableDictionary dictionary];
+        YTMACEShortsInstalledHooks = [NSMutableSet set];
+        [NSNotificationCenter.defaultCenter
+            addObserverForName:@"YTMACEPlaybackTimeDidChange"
+            object:nil
+            queue:NSOperationQueue.mainQueue
+            usingBlock:^(NSNotification *notification) {
+                YTMACEShortsTimeChanged(notification);
+            }];
+    }
+    for (NSString *className in @[
+        @"YTReelContentView",
+        @"YTReelPlayerView",
+        @"YTShortsPlayerView",
+        @"YTShortsPlayerViewControllerView",
+        @"YTShortsPlayerViewSwift"
+    ]) {
+        YTMACEInstallShortsLayout(className, (IMP)YTMACEReelLayout);
+    }
+    YTMACEInstallInstanceHook(@"YTReelElementAsyncComponentView", @"layoutSubviews",
+                              (IMP)YTMACEReelElementLayout, &OriginalReelElementLayout);
+    YTMACEInstallInstanceHook(@"YTReelElementComponentView", @"updateElementRenderer:withParentResponder:",
+                              (IMP)YTMACEElementUpdate, &OriginalElementUpdate);
+    YTMACEInstallInstanceHook(@"YTReelElementAsyncComponentView",
+                              @"updateElementRenderer:withParentResponder:asyncUpdateOnLoad:",
+                              (IMP)YTMACEAsyncElementUpdate, &OriginalAsyncElementUpdate);
+    YTMACEInstallShortsLayout(@"YTReelWatchPlaybackOverlayView",
+                              (IMP)YTMACEReelOverlayLayout);
+    for (NSString *className in @[
+        @"YTAppReelWatchRootViewController",
+        @"YTReelWatchRootViewController",
+        @"YTReelContainerViewController",
+        @"YTReelPlaybackViewController",
+        @"YTReelPlayerViewController",
+        @"YTShortsPlayerViewController"
+    ]) {
+        YTMACEInstallShortsController(className);
+    }
+    for (NSString *className in @[
+        @"YTReelPausedStateCarouselView",
+        @"YTReelPlayerPausedStateView"
+    ]) {
+        YTMACEInstallShortsLayout(className, (IMP)YTMACEPausedLayout);
+    }
+    for (NSString *className in @[
+        @"YTReelInteractiveStickerView",
+        @"YTShortsStickersView",
+        @"YTShortsStickersViewSwift"
+    ]) {
+        YTMACEInstallShortsLayout(className,
+                                  (IMP)YTMACEInteractiveStickerLayout);
+    }
+}

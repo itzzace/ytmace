@@ -1,0 +1,8 @@
+#import <UIKit/UIKit.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+FOUNDATION_EXPORT NSData * _Nullable YTMACEMediaArtworkData(NSURL *URL);
+FOUNDATION_EXPORT UIImage * _Nullable YTMACEMediaArtworkImage(NSURL *URL);
+
+NS_ASSUME_NONNULL_END
