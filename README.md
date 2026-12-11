@@ -27,6 +27,15 @@ News, test builds and giveaways: [Telegram](https://t.me/ytkace)
 
 ## Install
 
+**Jailbroken.** Add the repository in Sileo, Zebra or Cydia:
+
+```
+https://itzzace.github.io/ytmace/
+```
+
+Rootless and roothide packages are both published. The repository page also has an
+[Add to Sileo](https://itzzace.github.io/ytmace/) button.
+
 **Sideloaded.** Download the IPA from the [latest release](https://github.com/itzzace/ytmace/releases/latest) and install it with TrollStore, AltStore, SideStore or LiveContainer.
 
 ## Build
@@ -36,6 +45,47 @@ Fork the repository, enable Actions, open the **IPA** workflow and provide a dir
 ## Settings
 
 Tap your avatar in YouTube Music and choose YTMACE.
+
+## Screenshots
+
+<p align="center">
+  <img src="screenshots/framed/settings.png" width="220" alt="YTMACE settings">
+  <img src="screenshots/framed/download-menu.png" width="220" alt="Download menu">
+  <img src="screenshots/framed/now-playing.png" width="220" alt="Player with seek buttons and dislikes">
+</p>
+
+<p align="center">
+  <sub>Settings · Downloads · Player</sub>
+</p>
+
+<p align="center">
+  <img src="screenshots/framed/library-downloads.png" width="220" alt="Downloads in the Library">
+  <img src="screenshots/framed/glass-menu.png" width="220" alt="Liquid Glass menu">
+  <img src="screenshots/framed/onboarding.png" width="220" alt="Welcome screen">
+</p>
+
+<p align="center">
+  <sub>Library · Liquid Glass · Quick Setup</sub>
+</p>
+
+<details>
+  <summary>More screenshots</summary>
+  <br>
+  <p align="center">
+    <img src="screenshots/framed/audio-quality.png" width="190" alt="Audio quality">
+    <img src="screenshots/framed/video-quality.png" width="190" alt="Video quality">
+    <img src="screenshots/framed/download-progress.png" width="190" alt="Download progress">
+  </p>
+  <p align="center">
+    <img src="screenshots/framed/playlist-download.png" width="190" alt="Album download">
+    <img src="screenshots/framed/library-playlist.png" width="190" alt="Downloaded album">
+    <img src="screenshots/framed/home.png" width="190" alt="Home with the Liquid Glass tab bar">
+  </p>
+  <p align="center">
+    <img src="screenshots/framed/music-settings.png" width="190" alt="Music settings">
+    <img src="screenshots/framed/sponsorblock-settings.png" width="190" alt="SponsorBlock settings">
+  </p>
+</details>
 
 ## Privacy
 
