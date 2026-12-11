@@ -1369,3 +1369,8 @@ YouTube doit être redémarré pour que cela prenne effet.";
 "No songs selected" = "Aucun titre sélectionné";
 "Preparing %lu songs" = "Préparation de %lu titres";
 "1 song" = "1 titre";
+"Update Alerts" = "Alertes de mise à jour";
+"Checks GitHub once a day for a new YTMACE version." = "Vérifie sur GitHub une fois par jour si une nouvelle version de YTMACE existe.";
+"Update Available" = "Mise à jour disponible";
+"YTMACE %@ is out. You have %@." = "YTMACE %@ est sorti. Vous avez la %@.";
+"View" = "Voir";

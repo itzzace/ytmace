@@ -1369,3 +1369,8 @@ Geçerli olması için YouTube'un yeniden başlatılması gerekir.";
 "No songs selected" = "Şarkı seçilmedi";
 "Preparing %lu songs" = "%lu şarkı hazırlanıyor";
 "1 song" = "1 şarkı";
+"Update Alerts" = "Güncelleme Uyarıları";
+"Checks GitHub once a day for a new YTMACE version." = "Günde bir kez GitHub'da yeni bir YTMACE sürümü olup olmadığını kontrol eder.";
+"Update Available" = "Güncelleme Var";
+"YTMACE %@ is out. You have %@." = "YTMACE %@ çıktı. Sizdeki sürüm %@.";
+"View" = "Görüntüle";

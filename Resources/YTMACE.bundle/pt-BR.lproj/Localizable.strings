@@ -1327,3 +1327,8 @@
 "No songs selected" = "Nenhuma música selecionada";
 "Preparing %lu songs" = "Preparando %lu músicas";
 "1 song" = "1 música";
+"Update Alerts" = "Avisos de atualização";
+"Checks GitHub once a day for a new YTMACE version." = "Verifica no GitHub uma vez por dia se há uma nova versão do YTMACE.";
+"Update Available" = "Atualização disponível";
+"YTMACE %@ is out. You have %@." = "O YTMACE %@ saiu. Você tem a %@.";
+"View" = "Ver";

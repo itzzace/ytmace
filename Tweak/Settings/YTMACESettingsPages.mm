@@ -2857,7 +2857,9 @@ static NSDictionary *YTMACEMusicGeneralDefinition(void) {
                                @"YTMACE.Preference.Sharing.DirectLinks"),
             YTMACEWithProvider(YTMACEActionDetail(@"Clear Cache", @" ", ^(UIViewController *controller) {
                 YTMACEClearMusicCache(controller);
-            }), ^NSString *{ return YTMACEMusicCacheSizeText(); })
+            }), ^NSString *{ return YTMACEMusicCacheSizeText(); }),
+            YTMACEToggleDetail(@"Update Alerts", @"Checks GitHub once a day for a new YTMACE version.",
+                               @"YTMACE.Preference.App.UpdateAlerts")
         ]
     ], @[YTMACELocalized(@"LANGUAGE"), YTMACELocalized(@"SHARING & EXTRAS")]);
 }

@@ -1386,3 +1386,8 @@ This requires a YouTube restart to take effect.";
 "No songs selected" = "No songs selected";
 "Preparing %lu songs" = "Preparing %lu songs";
 "1 song" = "1 song";
+"Update Alerts" = "Update Alerts";
+"Checks GitHub once a day for a new YTMACE version." = "Checks GitHub once a day for a new YTMACE version.";
+"Update Available" = "Update Available";
+"YTMACE %@ is out. You have %@." = "YTMACE %@ is out. You have %@.";
+"View" = "View";

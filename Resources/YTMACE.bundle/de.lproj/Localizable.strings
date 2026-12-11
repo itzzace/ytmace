@@ -1369,3 +1369,8 @@ Wird erst nach einem Neustart von YouTube wirksam.";
 "No songs selected" = "Keine Songs ausgewählt";
 "Preparing %lu songs" = "%lu Songs werden vorbereitet";
 "1 song" = "1 Song";
+"Update Alerts" = "Update-Hinweise";
+"Checks GitHub once a day for a new YTMACE version." = "Prüft einmal am Tag auf GitHub, ob es eine neue YTMACE-Version gibt.";
+"Update Available" = "Update verfügbar";
+"YTMACE %@ is out. You have %@." = "YTMACE %@ ist da. Du hast %@.";
+"View" = "Ansehen";

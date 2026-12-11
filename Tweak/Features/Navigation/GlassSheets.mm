@@ -40,6 +40,16 @@ static BOOL YTMACEColorIsSolid(UIColor *color) {
     return color != nil && [color getRed:&red green:&green blue:&blue alpha:&alpha] && alpha > 0.3;
 }
 
+// Some of YouTube's labels paint their own solid background in the sheet's old
+// color (white or black), which shows as a box on glass. Badges and chips use
+// real colors, so only plain gray backgrounds are cleared.
+static BOOL YTMACEIsPlainLabelBackground(UIView *view) {
+    if (![view isKindOfClass:UILabel.class]) return NO;
+    CGFloat red = 0.0, green = 0.0, blue = 0.0, alpha = 0.0;
+    if (![view.backgroundColor getRed:&red green:&green blue:&blue alpha:&alpha] || alpha <= 0.3) return NO;
+    return fabs(red - green) < 0.02 && fabs(green - blue) < 0.02;
+}
+
 static BOOL YTMACEIsSheetContainer(UIView *view) {
     static NSSet<NSString *> *names;
     static dispatch_once_t onceToken;
@@ -88,7 +98,8 @@ static void YTMACEClearSheetBackgrounds(UIView *view, UIView *sheet, UIView *gla
             continue;
         }
         if (YTMACEIsELMView(subview)) continue;
-        if (YTMACEIsSheetContainer(subview) && YTMACEColorIsSolid(subview.backgroundColor)) {
+        if ((YTMACEIsSheetContainer(subview) && YTMACEColorIsSolid(subview.backgroundColor)) ||
+            YTMACEIsPlainLabelBackground(subview)) {
             subview.backgroundColor = UIColor.clearColor;
         }
         YTMACEClearSheetBackgrounds(subview, sheet, glass, depth + 1);

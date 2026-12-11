@@ -43,6 +43,7 @@ static void YTMACEInstallModules(void) {
     YTMACE_MODULE(YTMACEInstallMusicMenuHooks);
     YTMACE_MODULE(YTMACEInstallCommentGIFHooks);
     YTMACE_MODULE(YTMACEInstallMusicSettingsEntryHooks);
+    YTMACE_MODULE(YTMACEInstallUpdateCheck);
 }
 
 __attribute__((constructor))

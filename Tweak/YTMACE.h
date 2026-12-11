@@ -84,6 +84,7 @@ void YTMACEReturnDislikeConsiderView(UIView *view);
 NSAttributedString *YTMACEDislikeMetaText(id node, NSAttributedString *value);
 void YTMACEInstallReturnDislikeHooks(void);
 void YTMACEScheduleFirstLaunch(void);
+void YTMACEInstallUpdateCheck(void);
 void YTMACEInstallMusicPlaybackHooks(void);
 void YTMACEInstallMusicSettingsEntryHooks(void);
 void YTMACEInstallMusicPlayerHooks(void);

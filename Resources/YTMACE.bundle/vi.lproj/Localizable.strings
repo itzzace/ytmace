@@ -1369,3 +1369,8 @@ Cần khởi động lại YouTube để có hiệu lực.";
 "No songs selected" = "Chưa chọn bài hát nào";
 "Preparing %lu songs" = "Đang chuẩn bị %lu bài hát";
 "1 song" = "1 bài hát";
+"Update Alerts" = "Thông báo cập nhật";
+"Checks GitHub once a day for a new YTMACE version." = "Kiểm tra GitHub mỗi ngày một lần để tìm phiên bản YTMACE mới.";
+"Update Available" = "Có bản cập nhật";
+"YTMACE %@ is out. You have %@." = "YTMACE %@ đã ra mắt. Bạn đang dùng %@.";
+"View" = "Xem";

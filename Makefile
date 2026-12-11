@@ -54,6 +54,7 @@ YTMACE_FILES = \
 	Tweak/Features/Compatibility/SideloadCompatibility.mm \
 	Tweak/Features/Compatibility/CastCompatibility.mm \
 	Tweak/Features/Onboarding/FirstLaunch.mm \
+	Tweak/Features/Onboarding/UpdateCheck.mm \
 	Tweak/Features/Navigation/TabBarHooks.mm \
 	Vendor/DuoKit/DuoKit.m \
 	Vendor/DuoKit/DuoDeskPosture.m \
