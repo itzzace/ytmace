@@ -9,7 +9,8 @@ OUTPUT = ROOT / "screenshots" / "framed"
 FRAME = ROOT / "screenshots" / "phone-template-product-red.png"
 NAMES = (
     "settings",
-    "music-settings",
+    "player-settings",
+    "light-home",
     "sponsorblock-settings",
     "onboarding",
     "home",

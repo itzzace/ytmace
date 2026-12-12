@@ -61,12 +61,12 @@ Tap your avatar in YouTube Music and choose YTMACE.
 
 <p align="center">
   <img src="screenshots/framed/library-downloads.png" width="220" alt="Downloads in the Library">
-  <img src="screenshots/framed/glass-menu.png" width="220" alt="Liquid Glass menu">
+  <img src="screenshots/framed/light-home.png" width="220" alt="Home in the light theme">
   <img src="screenshots/framed/onboarding.png" width="220" alt="Welcome screen">
 </p>
 
 <p align="center">
-  <sub>Library · Liquid Glass · Quick Setup</sub>
+  <sub>Library · Light theme · Quick Setup</sub>
 </p>
 
 <details>
@@ -83,8 +83,9 @@ Tap your avatar in YouTube Music and choose YTMACE.
     <img src="screenshots/framed/home.png" width="190" alt="Home with the Liquid Glass tab bar">
   </p>
   <p align="center">
-    <img src="screenshots/framed/music-settings.png" width="190" alt="Music settings">
+    <img src="screenshots/framed/player-settings.png" width="190" alt="Player settings">
     <img src="screenshots/framed/sponsorblock-settings.png" width="190" alt="SponsorBlock settings">
+    <img src="screenshots/framed/glass-menu.png" width="190" alt="Liquid Glass menu">
   </p>
 </details>
 
