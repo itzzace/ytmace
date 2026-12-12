@@ -49,6 +49,9 @@ YTMACE_FILES = \
 	Tweak/Features/Playback/RemoteSkip.mm \
 	Tweak/Runtime/Availability.mm \
 	Tweak/Features/Playback/SpeedControls.mm \
+	Tweak/Features/Playback/YouTubeVolume.mm \
+	Tweak/Features/Music/MusicGestures.mm \
+	Tweak/Features/Music/MusicLightTheme.mm \
 	Tweak/Features/Playback/CaptionControls.mm \
 	Tweak/Features/Playback/TranscriptExport.mm \
 	Tweak/Features/Compatibility/SideloadCompatibility.mm \

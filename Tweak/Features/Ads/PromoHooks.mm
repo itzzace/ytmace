@@ -5,6 +5,7 @@
 
 #import <Foundation/Foundation.h>
 #import <objc/message.h>
+#import <UIKit/UIKit.h>
 
 static IMP OriginalMealbarPromo;
 static IMP OriginalPromosheet;
@@ -209,7 +210,37 @@ static void YTMACEShowSurvey(id receiver, SEL selector, id renderer, id responde
     if (OriginalShowSurvey != NULL) ((void (*)(id, SEL, id, id))OriginalShowSurvey)(receiver, selector, renderer, responder);
 }
 
+// Music's Home banner for a Premium preview ("Keep listening to ad-free
+// music") is an Elements compact banner linking to the Premium page. It's
+// taken out of its section's items before Music builds the page.
+static BOOL YTMACEIsPremiumBanner(id item) {
+    SEL getter = NSSelectorFromString(@"elementRenderer");
+    if (![item respondsToSelector:getter]) return NO;
+    id renderer = ((id (*)(id, SEL))objc_msgSend)(item, getter);
+    NSData *data = [renderer respondsToSelector:@selector(elementData)] ? ((id (*)(id, SEL))objc_msgSend)(renderer, @selector(elementData)) : nil;
+    if (![data isKindOfClass:NSData.class] || data.length == 0) return NO;
+    static const char banner[] = "music_compact_banner.eml";
+    static const char premium[] = "SPunlimited";
+    return memmem(data.bytes, data.length, banner, sizeof(banner) - 1) != NULL &&
+           memmem(data.bytes, data.length, premium, sizeof(premium) - 1) != NULL;
+}
+
+static IMP OriginalItemSectionContents;
+static NSMutableArray *YTMACEItemSectionContents(id self, SEL _cmd) {
+    NSMutableArray *items = ((id (*)(id, SEL))OriginalItemSectionContents)(self, _cmd);
+    if (!YTMACEHidePromos() || ![items isKindOfClass:NSMutableArray.class] || items.count == 0) return items;
+    NSIndexSet *drop = [items indexesOfObjectsPassingTest:^BOOL(id item, __unused NSUInteger index, __unused BOOL *stop) {
+        return YTMACEIsPremiumBanner(item);
+    }];
+    if (drop.count) {
+        [items removeObjectsAtIndexes:drop];
+        YTMACEDebugLog(@"promo", @"removed Premium banner");
+    }
+    return items;
+}
+
 void YTMACEInstallPromoHooks(void) {
+    YTMACEInstallInstanceHook(@"YTIItemSectionRenderer", @"contentsArray", (IMP)YTMACEItemSectionContents, &OriginalItemSectionContents);
     YTMACEInstallInstanceHook(@"YTCommerceEventGroupHandler", @"addEventHandlers",
                               (IMP)YTMACECommerceHandlers, &OriginalCommerceHandlers);
     YTMACEInstallInstanceHook(@"YTInterstitialPromoEventGroupHandler", @"addEventHandlers",

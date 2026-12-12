@@ -4,11 +4,17 @@
 #import "../Downloads/DownloadLog.h"
 
 #import <objc/runtime.h>
+#import <objc/message.h>
 
 // Background play for free accounts. Selectors are from YouTube Music 9.49.
 
 static BOOL YTMACEMusicBackground(void) {
     return YTMACEFeatureEnabled(YTMACEBackgroundPlaybackKey);
+}
+
+// Picture in picture for video mode, using Music's own PiP controller.
+static BOOL YTMACEMusicPiP(void) {
+    return YTMACEFeatureEnabled(@"YTMACE.Preference.Music.PiP");
 }
 
 static BOOL YTMACEMusicPrompts(void) {
@@ -52,6 +58,62 @@ YTMACE_NIL_GETTER(RendererBackgroundUpsell, YTMACEMusicBackground)
 YTMACE_NIL_GETTER(StatusOfflineUpsell, YTMACEMusicPrompts)
 YTMACE_NIL_GETTER(ResponseOfflineUpsell, YTMACEMusicPrompts)
 
+YTMACE_BOOL_GETTER(PiPHotEnabled, YTMACEMusicPiP)
+YTMACE_BOOL_GETTER(PiPNonBackgroundable, YTMACEMusicPiP)
+YTMACE_BOOL_GETTER(PiPNonPremium, YTMACEMusicPiP)
+YTMACE_BOOL_GETTER(PiPUserSettings, YTMACEMusicPiP)
+YTMACE_BOOL_GETTER(PiPCanEnable, YTMACEMusicPiP)
+YTMACE_BOOL_GETTER(PiPStatusPlayable, YTMACEMusicPiP)
+YTMACE_BOOL_GETTER(PiPStatusHas, YTMACEMusicPiP)
+YTMACE_BOOL_GETTER(PiPSupported, YTMACEMusicPiP)
+
+// PiP needs the sample buffer player view (type 6), like YouMusicPiP forces.
+#define YTMACE_RENDER_TYPE(name)                                            \
+    static IMP Original##name;                                              \
+    static int YTMACE##name(id self, SEL _cmd) {                            \
+        if (YTMACEMusicPiP()) return 6;                                     \
+        return Original##name != NULL ? ((int (*)(id, SEL))Original##name)(self, _cmd) : 0; \
+    }
+YTMACE_RENDER_TYPE(PiPRenderHot)
+YTMACE_RENDER_TYPE(PiPRenderConfig)
+
+static IMP OriginalPiPPlayable;
+static BOOL YTMACEPiPPlayable(id self, SEL _cmd, id video) {
+    if (YTMACEMusicPiP()) return YES;
+    return OriginalPiPPlayable != NULL && ((BOOL (*)(id, SEL, id))OriginalPiPPlayable)(self, _cmd, video);
+}
+
+static IMP OriginalPiPDidStart;
+static void YTMACEPiPDidStart(id self, SEL _cmd) {
+    YTMACEDebugLog(@"pip", @"started");
+    if (OriginalPiPDidStart != NULL) ((void (*)(id, SEL))OriginalPiPDidStart)(self, _cmd);
+}
+
+static IMP OriginalPiPFailed;
+static void YTMACEPiPFailed(id self, SEL _cmd, NSError *error) {
+    YTMACEDebugLog(@"pip", @"failed %@", error);
+    if (OriginalPiPFailed != NULL) ((void (*)(id, SEL, id))OriginalPiPFailed)(self, _cmd, error);
+}
+
+static IMP OriginalPiPResign;
+static void YTMACEPiPResign(id self, SEL _cmd) {
+    if (YTMACEMusicPiP()) {
+        BOOL possible = [self respondsToSelector:@selector(isPictureInPicturePossible)]
+            && ((BOOL (*)(id, SEL))objc_msgSend)(self, @selector(isPictureInPicturePossible));
+        BOOL allowed = [self respondsToSelector:@selector(isPictureInPictureAllowed)]
+            && ((BOOL (*)(id, SEL))objc_msgSend)(self, @selector(isPictureInPictureAllowed));
+        id ml = nil, av = nil;
+        @try { ml = [self valueForKey:@"_pipController"]; av = [ml valueForKey:@"_pictureInPictureController"]; } @catch (id e) {}
+        BOOL autoStart = [av respondsToSelector:@selector(canStartPictureInPictureAutomaticallyFromInline)]
+            && ((BOOL (*)(id, SEL))objc_msgSend)(av, @selector(canStartPictureInPictureAutomaticallyFromInline));
+        BOOL avPossible = [av respondsToSelector:@selector(isPictureInPicturePossible)]
+            && ((BOOL (*)(id, SEL))objc_msgSend)(av, @selector(isPictureInPicturePossible));
+        YTMACEDebugLog(@"pip", @"resign active possible=%d allowed=%d ml=%@ av=%@ avPossible=%d auto=%d",
+                       possible, allowed, NSStringFromClass([ml class]), av, avPossible, autoStart);
+    }
+    if (OriginalPiPResign != NULL) ((void (*)(id, SEL))OriginalPiPResign)(self, _cmd);
+}
+
 static IMP OriginalShouldSkipIneligible;
 static BOOL YTMACEShouldSkipIneligible(id self, SEL _cmd, int policy) {
     if (YTMACEMusicBackground()) return NO;
@@ -90,6 +152,29 @@ void YTMACEInstallMusicPlaybackHooks(void) {
         {@"YTPlayerStatus", @"initWithExternalPlayback:backgroundPlayback:inlinePlaybackActive:layout:userAudioOnlyModeActive:embargoActive:embargoStatusToken:clipID:accountLinkState:muted:pictureInPicture:playlistLoopStatus:", (IMP)YTMACEPlayerStatusInitHook, &OriginalPlayerStatusInit},
     };
     NSUInteger count = sizeof(hooks) / sizeof(hooks[0]), installed = 0;
+    if (YTMACEMusicPiP()) {
+        struct { NSString *cls; NSString *sel; IMP imp; IMP *orig; } pip[] = {
+            {@"YTIIosMediaHotConfig", @"enablePictureInPicture", (IMP)YTMACEPiPHotEnabled, &OriginalPiPHotEnabled},
+            {@"YTIIosMediaHotConfig", @"enablePipForNonBackgroundableContent", (IMP)YTMACEPiPNonBackgroundable, &OriginalPiPNonBackgroundable},
+            {@"YTIIosMediaHotConfig", @"enablePipForNonPremiumUsers", (IMP)YTMACEPiPNonPremium, &OriginalPiPNonPremium},
+            {@"YTBackgroundabilityPolicyImpl", @"isPlayableInPictureInPictureByUserSettings", (IMP)YTMACEPiPUserSettings, &OriginalPiPUserSettings},
+            {@"YTPlayerPIPController", @"canEnablePictureInPicture", (IMP)YTMACEPiPCanEnable, &OriginalPiPCanEnable},
+            {@"YTIPlayabilityStatus", @"isPlayableInPictureInPicture", (IMP)YTMACEPiPStatusPlayable, &OriginalPiPStatusPlayable},
+            {@"YTIPlayabilityStatus", @"hasPictureInPicture", (IMP)YTMACEPiPStatusHas, &OriginalPiPStatusHas},
+            {@"MLPIPControllerImpl", @"pictureInPictureSupported", (IMP)YTMACEPiPSupported, &OriginalPiPSupported},
+            {@"YTIHamplayerHotConfig", @"renderViewType", (IMP)YTMACEPiPRenderHot, &OriginalPiPRenderHot},
+            {@"YTIHamplayerConfig", @"renderViewType", (IMP)YTMACEPiPRenderConfig, &OriginalPiPRenderConfig},
+            {@"YTPlayerPIPController", @"isPlayableInPictureInPicture:", (IMP)YTMACEPiPPlayable, &OriginalPiPPlayable},
+            {@"YTPlayerPIPController", @"didStartPictureInPicture", (IMP)YTMACEPiPDidStart, &OriginalPiPDidStart},
+            {@"YTPlayerPIPController", @"pictureInPictureFailedToStartWithError:", (IMP)YTMACEPiPFailed, &OriginalPiPFailed},
+            {@"YTPlayerPIPController", @"appWillResignActive", (IMP)YTMACEPiPResign, &OriginalPiPResign},
+        };
+        NSUInteger pipInstalled = 0, pipCount = sizeof(pip) / sizeof(pip[0]);
+        for (NSUInteger i = 0; i < pipCount; i++) {
+            if (YTMACEInstallInstanceHook(pip[i].cls, pip[i].sel, pip[i].imp, pip[i].orig)) pipInstalled++;
+        }
+        YTMACEDownloadLog(@"pip", @"hooks %lu/%lu", (unsigned long)pipInstalled, (unsigned long)pipCount);
+    }
     NSMutableArray *missing = [NSMutableArray array];
     for (NSUInteger i = 0; i < count; i++) {
         if (YTMACEInstallInstanceHook(hooks[i].cls, hooks[i].sel, hooks[i].imp, hooks[i].orig)) installed++;

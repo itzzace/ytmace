@@ -106,6 +106,10 @@ static void YTMACEClearSheetBackgrounds(UIView *view, UIView *sheet, UIView *gla
     }
 }
 
+static BOOL YTMACESheetsAlwaysDark(void) {
+    return [NSBundle.mainBundle.bundleIdentifier containsString:@"youtubemusic"] && !YTMACEMusicLightThemeOn();
+}
+
 static UIVisualEffect *YTMACESheetGlassEffect(void) {
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
@@ -285,19 +289,21 @@ static void YTMACEFitNativeSheet(UIViewController *sheet) {
     }
 }
 
-// YouTube's content height (its rows), plus room for the grabber.
+// YouTube's content height (its rows).
 static CGFloat YTMACENativeSheetHeight(UIViewController *sheet) {
     SEL contentGetter = NSSelectorFromString(@"contentViewController");
     UIViewController *content = [sheet respondsToSelector:contentGetter]
         ? ((id (*)(id, SEL))objc_msgSend)(sheet, contentGetter) : nil;
-    CGFloat height = content.preferredContentSize.height;
-    if (height < 1.0) {
-        UIScrollView *scroll = nil;
-        SEL scrollGetter = NSSelectorFromString(@"contentScrollView");
-        if ([content respondsToSelector:scrollGetter]) scroll = ((id (*)(id, SEL))objc_msgSend)(content, scrollGetter);
-        if ([scroll isKindOfClass:UIScrollView.class]) height = scroll.contentSize.height;
-    }
-    return height > 1.0 ? height + 24.0 : 300.0;
+    // The rows' own height when YouTube's list has laid out: its preferred size can be taller
+    // (100pt more on Save to playlist), which showed as a blank band above the rows.
+    CGFloat height = 0.0;
+    UIScrollView *list = nil;
+    SEL listGetter = NSSelectorFromString(@"contentScrollView");
+    if ([content respondsToSelector:listGetter]) list = ((id (*)(id, SEL))objc_msgSend)(content, listGetter);
+    if ([list isKindOfClass:UIScrollView.class]) height = list.contentSize.height;
+    if (height < 1.0) height = content.preferredContentSize.height;
+    // YouTube's panel already leaves room for its own grabber (hidden here), where the native one sits.
+    return height > 1.0 ? height : 300.0;
 }
 
 static BOOL YTMACEMakeNativeSheet(UIViewController *sheet) {
@@ -313,6 +319,11 @@ static BOOL YTMACEMakeNativeSheet(UIViewController *sheet) {
         YTMACEYouTubeSheetWidth(sheet);
         sheet.transitioningDelegate = nil;
         sheet.modalPresentationStyle = UIModalPresentationPageSheet;
+        // YouTube Music is always dark with white text; keep its glass dark in light mode.
+        if (YTMACESheetsAlwaysDark()) sheet.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        if (YTMACESheetsAlwaysDark() && [sheet.sheetPresentationController respondsToSelector:@selector(traitOverrides)]) {
+            if (@available(iOS 17.0, *)) sheet.sheetPresentationController.traitOverrides.userInterfaceStyle = UIUserInterfaceStyleDark;
+        }
         UISheetPresentationController *native = sheet.sheetPresentationController;
         if (native == nil) return NO;
         __weak UIViewController *weakSheet = sheet;
@@ -1845,8 +1856,10 @@ static void YTMACESetPopoverFrameAlpha(UIViewController *popover, CGFloat alpha)
         [scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-        [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:self.headerTitle.length != 0 ? 0.0 : 24.0],
-        [stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-8.0],
+        // Without a header, YouTube's own sheet has 32 above its first row (20 + its 12 grabber strip)
+        // and nothing below its last; match it so the rows sit where they do with glass off.
+        [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:self.headerTitle.length != 0 ? 0.0 : 8.0],
+        [stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:self.headerTitle.length != 0 ? -8.0 : 0.0],
         [stack.leadingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.leadingAnchor],
         [stack.trailingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.trailingAnchor],
     ]];
@@ -1911,9 +1924,9 @@ static void YTMACESetPopoverFrameAlpha(UIViewController *popover, CGFloat alpha)
         [self.pinnedHeader systemLayoutSizeFittingSize:CGSizeMake(width, UILayoutFittingCompressedSize.height)
                          withHorizontalFittingPriority:UILayoutPriorityRequired
                                verticalFittingPriority:UILayoutPriorityFittingSizeLevel].height : 0.0;
-    // Above the rows: 24 to the header, then the header; without one, 24 more before the first row
-    // (see viewDidLoad). 8 below the last row.
-    return size.height + header + (header > 0.0 ? 24.0 + 8.0 : 24.0 + 24.0 + 8.0);
+    // Above the rows: 24 to the header, then the header, and 8 below the last row; without a
+    // header, 24 + 8 above the first row and nothing below (see viewDidLoad).
+    return size.height + header + (header > 0.0 ? 24.0 + 8.0 : 24.0 + 8.0);
 }
 
 - (void)rowTapped:(UIButton *)sender {
@@ -2037,6 +2050,10 @@ static BOOL YTMACEPresentRowSheet(UIViewController *receiver, SEL selector, UIVi
         ours.headerTitle = headerTexts.firstObject;
         ours.headerSubtitle = headerTexts.count > 1 ? headerTexts[1] : nil;
         ours.modalPresentationStyle = UIModalPresentationPageSheet;
+        if (YTMACESheetsAlwaysDark()) ours.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        if (YTMACESheetsAlwaysDark() && [ours.sheetPresentationController respondsToSelector:@selector(traitOverrides)]) {
+            if (@available(iOS 17.0, *)) ours.sheetPresentationController.traitOverrides.userInterfaceStyle = UIUserInterfaceStyleDark;
+        }
         UISheetPresentationController *native = ours.sheetPresentationController;
         __weak YTMACERowSheetController *weakOurs = ours;
         if (@available(iOS 16.0, *)) {

@@ -1146,7 +1146,10 @@ static id YTMACESearchInit(id receiver, SEL selector, NSData *data, id registry,
     return ((id (*)(id, SEL, id, id, NSError **))OriginalSearchInit)(receiver, selector, data, registry, error);
 }
 
+extern "C" void YTMACEMusicNoteBrowseResponse(NSData *data);
+
 static id YTMACEBrowseInit(id receiver, SEL selector, NSData *data, id registry, NSError **error) {
+    YTMACEMusicNoteBrowseResponse(data);
     if (YTMACEFeatureEnabled(@"YTMACE.Preference.Enabled")) data = YTMACEWithoutProducts(data, @"browse");
     return ((id (*)(id, SEL, id, id, NSError **))OriginalBrowseInit)(receiver, selector, data, registry, error);
 }

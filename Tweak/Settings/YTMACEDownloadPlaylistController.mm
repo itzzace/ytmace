@@ -76,6 +76,7 @@ static UIImage *YTMACEPlaylistSymbol(NSString *name, CGFloat size) {
     self.thumb.layer.cornerRadius = 8.0;
     self.thumb.layer.cornerCurve = kCACornerCurveContinuous;
     self.badge = [UILabel new];
+    self.badge.accessibilityIdentifier = @"ytmace.keepColors";
     self.badge.font = [UIFont monospacedDigitSystemFontOfSize:10.0 weight:UIFontWeightSemibold];
     self.badge.textColor = UIColor.whiteColor;
     self.badge.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.75];

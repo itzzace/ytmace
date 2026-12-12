@@ -239,6 +239,7 @@ static NSString *YTMACEFileDetailsText(NSURL *URL, long long size) {
 
 - (UILabel *)badgeLabel {
     UILabel *label = [UILabel new];
+    label.accessibilityIdentifier = @"ytmace.keepColors";
     label.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.82];
     label.textColor = UIColor.whiteColor;
     label.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightSemibold];

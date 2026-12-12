@@ -342,13 +342,14 @@ static NSString *YTMACEMostCommonPlaylistID(NSData *data) {
     return best;
 }
 
-static IMP OriginalBrowseResponseInit;
-static id YTMACEBrowseResponseInit(id self, SEL _cmd, NSData *data, id registry, NSError **error) {
+// Called from the one YTIBrowseResponse hook (in ActionBarModel; the hook
+// helper keeps a single hook per method): the page's playlist or album ID,
+// for header Download buttons that don't carry it.
+extern "C" void YTMACEMusicNoteBrowseResponse(NSData *data) {
     if (YTMACEDownloadsEnabled() && [data isKindOfClass:NSData.class]) {
         NSString *ID = YTMACEMostCommonPlaylistID(data);
         if (ID.length) YTMACEPagePlaylistID = ID;
     }
-    return ((id (*)(id, SEL, id, id, NSError **))OriginalBrowseResponseInit)(self, _cmd, data, registry, error);
 }
 
 // A playlist page's header controller keeps its renderer, which names the
@@ -390,6 +391,27 @@ static BOOL YTMACERouteCommand(id self, SEL _cmd, id command, id entry, id view,
         // Playlists Music lets free accounts save offline (Liked Music) skip
         // the upsell and send Music's own offline command instead.
         BOOL isMenu = [text containsString:@"menuEndpoint"] || [text containsString:@"menu_renderer"];
+        if (!isMenu && [text rangeOfString:@"offline" options:NSCaseInsensitiveSearch].location != NSNotFound)
+            YTMACEDebugLog(@"musicdl", @"offline command %@", [text substringToIndex:MIN(text.length, (NSUInteger)600)]);
+        // Premium accounts get Music's real offline command for a song instead
+        // of the upsell; it carries the song's ID.
+        if (!isMenu && [text containsString:@"offlineVideoEndpoint"] && ![text containsString:@"ACTION_REMOVE"]) {
+            NSString *offlineID = YTMACECommandField(text, @"video_id") ?: YTMACECommandField(text, @"videoId");
+            YTMACEDownloadLog(@"musicdl", @"offline video command %@", offlineID ?: @"-");
+            if (offlineID.length) {
+                UIView *source = [view isKindOfClass:UIView.class] ? view : ([sender isKindOfClass:UIView.class] ? sender : nil);
+                UIViewController *top = nil;
+                for (UIWindow *window in UIApplication.sharedApplication.windows) if (window.isKeyWindow) top = window.rootViewController;
+                while (top.presentedViewController != nil) top = top.presentedViewController;
+                NSString *topName = NSStringFromClass(top.class);
+                BOOL closeMenu = top.presentingViewController != nil &&
+                    ([topName containsString:@"Menu"] || [topName containsString:@"Sheet"] || [topName containsString:@"Popover"]);
+                void (^start)(void) = ^{ YTMACEMusicDownloadSong(offlineID, YTMACEDownloadAnchor(closeMenu ? nil : source)); };
+                if (closeMenu) [top dismissViewControllerAnimated:YES completion:start];
+                else start();
+                return YES;
+            }
+        }
         if (!isMenu && [text containsString:@"offlinePlaylistEndpoint"] && ![text containsString:@"ACTION_REMOVE"]) {
             NSString *offlineID = YTMACECommandField(text, @"playlist_id");
             YTMACEDownloadLog(@"musicdl", @"offline playlist command %@", offlineID ?: @"-");
@@ -463,8 +485,6 @@ static BOOL YTMACERouteCommand(id self, SEL _cmd, id command, id entry, id view,
 void YTMACEInstallMusicDownloadHooks(void) {
     YTMACEInstallInstanceHook(@"YTQueueController", @"nowPlayingVideo", (IMP)YTMACENowPlayingVideo, &OriginalNowPlayingVideo);
     YTMACEInstallPlaylistAuthHooks();
-    YTMACEInstallInstanceHook(@"YTIBrowseResponse", @"initWithData:extensionRegistry:error:",
-                              (IMP)YTMACEBrowseResponseInit, &OriginalBrowseResponseInit);
     YTMACEInstallInstanceHook(@"YTAccountScopedCommandRouterImpl", @"handleCommand:entry:fromView:sender:completionBlock:",
                               (IMP)YTMACERouteCommand, &OriginalRouteCommand);
     YTMACEInstallInstanceHook(@"YTMMenuController", @"showMenuWithMenuRenderer:fromView:entry:firstResponder:",

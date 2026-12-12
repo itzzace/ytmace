@@ -354,6 +354,8 @@ static UIColor *YTMACESettingsCellBackground(void) {
 BOOL YTMACEPreferenceNeedsRestart(NSString *key) {
     return [@[
         YTMACEOLEDKey,
+        @"YTMACE.Preference.Music.Theme",
+        @"YTMACE.Preference.Music.PiP",
         @"YTMACE.Preference.Navigation.PremiumLogo",
         @"YTMACE.Preference.Navigation.LogoHidden",
         @"YTMACE.Preference.App.LayoutIdiom",
@@ -593,6 +595,7 @@ NSString *YTMACEPickerSummary(NSString *key,
     id value = _values[(NSUInteger)indexPath.row];
     YTMACEStorePickerValue(_preferenceKey, value, (NSUInteger)indexPath.row);
     [tableView reloadData];
+    if (YTMACEPreferenceNeedsRestart(_preferenceKey)) YTMACEShowRestartNotice(self);
 }
 
 @end
@@ -2656,8 +2659,8 @@ UIViewController *YTMACEMakeTabBarOptionsController(void) {
     return [YTMACETabEditorController new];
 }
 
-static NSDictionary *YTMACEMusicDefinition(void) {
-    return YTMACEPageDefinition(@"music", @"Music", @[
+static NSDictionary *YTMACEMusicPremiumDefinition(void) {
+    return YTMACEPageDefinition(@"premium", @"Playback & Ads", @[
         @[
             YTMACEToggleDetail(@"Background Play", @"Keep music playing when the app is closed or the screen is locked.",
                                YTMACEBackgroundPlaybackKey),
@@ -2673,20 +2676,15 @@ static NSDictionary *YTMACEMusicDefinition(void) {
                 @"YTMACE.Preference.Playback.FixMode",
                 @[@"Off", @"Reload", @"HLS Streams", @"TV Streams"],
                 @[@0, @1, @2, @3], (NSUInteger)YTMACEPlaybackFixMode())
-        ],
-        @[
-            @{@"type": @"actionlayout", @"title": YTMACELocalized(@"Action Bar"), @"en": @"Action Bar", @"subtitle": @""},
-            YTMACEToggleDetail(@"Return YouTube Dislike", @"Show dislike counts from returnyoutubedislike.com.",
-                               @"YTMACE.Preference.ActionBar.ReturnDislike"),
-            YTMACEToggleDetail(@"Submit Votes", @"Send your likes and dislikes to Return YouTube Dislike with an anonymous ID.",
-                               @"YTMACE.Preference.ActionBar.ReturnDislikeVotes")
-        ],
+        ]
+    ], @[YTMACELocalized(@"PLAYBACK & ADS")]);
+}
+
+static NSDictionary *YTMACEMusicPlayerDefinition(void) {
+    return YTMACEPageDefinition(@"musicplayer", @"Player", @[
         @[
             YTMACEToggleDetail(@"Speed Button", @"Adds a playback speed button to the top of the player.", YTMACESpeedKey),
             YTMACEToggleDetail(@"Sleep Timer", @"Adds a sleep timer button to the top of the player.", YTMACESleepTimerKey),
-            YTMACEPickerDetail(@"Start Songs In", @"Open every song as audio or as the music video.",
-                               @"YTMACE.Preference.Music.StartMode",
-                               @[@"Default", @"Audio", @"Video"], @[@0, @1, @2], 0),
             YTMACEPickerDetail(@"Seek Buttons", @"Previous and next skip back or forward. Hold them to change song.",
                                @"YTMACE.Preference.Music.SeekButtonSeconds",
                                @[@"Off", @"5 seconds", @"10 seconds", @"15 seconds", @"30 seconds"],
@@ -2694,28 +2692,73 @@ static NSDictionary *YTMACEMusicDefinition(void) {
             YTMACEPickerDetail(@"Hold to Seek", @"Hold previous or next to skip back or forward.",
                                @"YTMACE.Preference.Music.HoldSeekSeconds",
                                @[@"Off", @"5 seconds", @"10 seconds", @"15 seconds", @"30 seconds"],
-                               @[@0, @5, @10, @15, @30], 0),
-            YTMACEToggleDetail(@"Volume Bar", @"Adds a volume slider to the player.",
-                               @"YTMACE.Preference.Music.VolumeBar"),
-            YTMACEToggleDetail(@"Selectable Lyrics", @"Select and copy lines in the Lyrics tab.",
-                               @"YTMACE.Preference.Music.SelectableLyrics"),
-            YTMACEToggleDetail(@"Skip Content Warnings", @"Plays songs marked explicit or sensitive without asking.",
-                               @"YTMACE.Preference.Music.SkipContentWarning"),
-            YTMACEToggleDetail(@"Stop Autoplay", @"Stops when your queue ends instead of starting a radio.",
-                               @"YTMACE.Preference.Music.NoAutoRadio")
+                               @[@0, @5, @10, @15, @30], 0)
         ],
         @[
+            YTMACEToggleDetail(@"Volume Bar", @"Adds a volume slider to the player.",
+                               @"YTMACE.Preference.Music.VolumeBar"),
+            YTMACEToggleDetail(@"Volume Boost", @"Lets the volume bar go past 100%. A Volume Boost swipe works without this.",
+                               @"YTMACE.Preference.Music.VolumeBoost"),
+            YTMACEPickerDetail(@"Volume Boost Max", @"How loud Volume Boost can go.",
+                               @"YTMACE.Preference.Music.VolumeBoostMax",
+                               @[@"150%", @"200%", @"300%", @"400%"], @[@1.5, @2, @3, @4], 1)
+        ],
+        @[
+            YTMACEPickerDetail(@"Left Side Swipe", @"Swipe up or down on the left half of the artwork.",
+                               @"YTMACE.Preference.Music.GestureLeft",
+                               @[@"None", @"Brightness", @"Volume", @"Volume Boost"], @[@0, @1, @2, @3], 0),
+            YTMACEPickerDetail(@"Right Side Swipe", @"Swipe up or down on the right half of the artwork.",
+                               @"YTMACE.Preference.Music.GestureRight",
+                               @[@"None", @"Brightness", @"Volume", @"Volume Boost"], @[@0, @1, @2, @3], 0)
+        ],
+        @[
+            YTMACEToggleDetail(@"Picture in Picture", @"Keep videos playing in a small window when you leave the app.",
+                               @"YTMACE.Preference.Music.PiP"),
+            YTMACEPickerDetail(@"Start Songs In", @"Open every song as audio or as the music video.",
+                               @"YTMACE.Preference.Music.StartMode",
+                               @[@"Default", @"Audio", @"Video"], @[@0, @1, @2], 0),
+            YTMACEToggleDetail(@"Stop Autoplay", @"Stops when your queue ends instead of starting a radio.",
+                               @"YTMACE.Preference.Music.NoAutoRadio"),
+            YTMACEToggleDetail(@"Skip Content Warnings", @"Plays songs marked explicit or sensitive without asking.",
+                               @"YTMACE.Preference.Music.SkipContentWarning"),
+            YTMACEToggleDetail(@"Selectable Lyrics", @"Select and copy lines in the Lyrics tab.",
+                               @"YTMACE.Preference.Music.SelectableLyrics")
+        ],
+        @[
+            @{@"type": @"actionlayout", @"title": YTMACELocalized(@"Action Bar"), @"en": @"Action Bar", @"subtitle": @""},
+            YTMACEToggleDetail(@"Return YouTube Dislike", @"Show dislike counts from returnyoutubedislike.com.",
+                               @"YTMACE.Preference.ActionBar.ReturnDislike"),
+            YTMACEToggleDetail(@"Submit Votes", @"Send your likes and dislikes to Return YouTube Dislike with an anonymous ID.",
+                               @"YTMACE.Preference.ActionBar.ReturnDislikeVotes")
+        ]
+    ], @[YTMACELocalized(@"BUTTONS"), YTMACELocalized(@"VOLUME"), YTMACELocalized(@"GESTURES"), YTMACELocalized(@"PLAYBACK"),
+         YTMACELocalized(@"ACTION BAR")]);
+}
+
+static NSDictionary *YTMACEMusicAppearanceDefinition(void) {
+    return YTMACEPageDefinition(@"appearance", @"Appearance", @[
+        @[
+            YTMACEPickerDetail(@"Theme", @"Follow System matches your iPhone when Music opens.",
+                               @"YTMACE.Preference.Music.Theme", @[@"Dark", @"Light", @"Follow System"], @[@0, @1, @2], 0),
             YTMACEToggleDetail(@"OLED Black", @"Pure black backgrounds, including the player.",
-                               @"YTMACE.Preference.Music.OLED"),
+                               @"YTMACE.Preference.Music.OLED")
+        ],
+        @[
             YTMACEToggleDetail(@"Unpin Section Headers", @"Headers scroll away instead of sticking to the top.",
                                @"YTMACE.Preference.Music.NoStickyHeaders"),
             YTMACEToggle(@"Hide Cast Button", @"YTMACE.Preference.Music.CastButtonHidden", @"", @""),
             YTMACEToggle(@"Hide History Button", @"YTMACE.Preference.Music.HistoryButtonHidden", @"", @""),
+            YTMACEToggle(@"Hide Notifications Button", @"YTMACE.Preference.Music.NotificationsButtonHidden", @"", @""),
+            YTMACEToggle(@"Hide Ask Music Button", @"YTMACE.Preference.Music.AskMusicButtonHidden", @"", @""),
             YTMACEToggleDetail(@"Hide Mood Chips", @"Hides the Relax, Workout and other chips at the top of Home.",
                                @"YTMACE.Preference.Music.FilterChipsHidden"),
             YTMACEToggle(@"Remove Comment GIFs", @"YTMACE.Preference.Overlay.CommentGIFsHidden", @"", @"")
         ]
-        ,
+    ], @[YTMACELocalized(@"THEME"), YTMACELocalized(@"INTERFACE")]);
+}
+
+static NSDictionary *YTMACEMusicDownloadsDefinition(void) {
+    return YTMACEPageDefinition(@"musicdownloads", @"Downloads", @[
         @[
             YTMACEPickerDetail(@"Downloads", @"Download songs, albums and playlists from Music's Download buttons.",
                                @"YTMACE.Preference.Downloads.Placement",
@@ -2748,10 +2791,8 @@ static NSDictionary *YTMACEMusicDefinition(void) {
                 [(YTMACEOptionsController *)controller chooseImportCategory];
             })
         ]
-    ], @[YTMACELocalized(@"PREMIUM"), YTMACELocalized(@"ACTION BAR"), YTMACELocalized(@"PLAYER"), YTMACELocalized(@"INTERFACE"),
-         YTMACELocalized(@"DOWNLOADS")]);
+    ], @[YTMACELocalized(@"DOWNLOADS")]);
 }
-
 static NSDictionary *YTMACEMusicMenuDefinition(void) {
     NSArray *items = @[
         @[@"TopButtons", @"Play Next, Save and Share Buttons"],
@@ -2866,6 +2907,7 @@ static NSDictionary *YTMACEMusicGeneralDefinition(void) {
 
 NSArray<NSDictionary *> *YTMACESettingsMenu(void) {
     NSMutableArray *look = [NSMutableArray arrayWithArray:@[
+        @{@"id": @"appearance", @"title": @"Appearance", @"detail": @"Theme, OLED, and hidden buttons", @"symbol": @"paintbrush"},
         @{@"id": @"tabs", @"title": @"Tabs", @"detail": @"Hide, reorder, and rename tabs", @"symbol": @"rectangle.bottomthird.inset.filled"},
         @{@"id": @"menus", @"title": @"⋯ Menu", @"detail": @"Remove items from song and album menus", @"symbol": @"ellipsis.circle"}
     ]];
@@ -2874,7 +2916,9 @@ NSArray<NSDictionary *> *YTMACESettingsMenu(void) {
     }
     return @[
         @{@"header": @"MUSIC", @"rows": @[
-            @{@"id": @"music", @"title": @"Music", @"detail": @"Premium, player, and interface", @"symbol": @"music.note"},
+            @{@"id": @"premium", @"title": @"Playback & Ads", @"detail": @"Background play, no ads, and playback fix", @"symbol": @"music.note"},
+            @{@"id": @"musicplayer", @"title": @"Player", @"detail": @"Buttons, gestures, and action bar", @"symbol": @"play.circle"},
+            @{@"id": @"musicdownloads", @"title": @"Downloads", @"detail": @"Download songs, albums, and playlists", @"symbol": @"arrow.down.circle"},
             @{@"id": @"sponsorblock", @"title": @"SponsorBlock", @"detail": @"Skip the non-music parts of music videos", @"symbol": @"sponsor"}
         ]},
         @{@"header": @"LOOK & LAYOUT", @"rows": look},
@@ -2896,7 +2940,10 @@ static NSDictionary *YTMACEDefinitionForPage(NSString *pageID) {
     if ([pageID isEqualToString:@"shorts"]) return YTMACEShortsOptionsDefinition();
     if ([pageID isEqualToString:@"topbar"]) return YTMACETopBarDefinition();
     if ([pageID isEqualToString:@"glass"]) return YTMACEGlassOptionsDefinition();
-    if ([pageID isEqualToString:@"music"]) return YTMACEMusicDefinition();
+    if ([pageID isEqualToString:@"premium"]) return YTMACEMusicPremiumDefinition();
+    if ([pageID isEqualToString:@"musicplayer"]) return YTMACEMusicPlayerDefinition();
+    if ([pageID isEqualToString:@"appearance"]) return YTMACEMusicAppearanceDefinition();
+    if ([pageID isEqualToString:@"musicdownloads"]) return YTMACEMusicDownloadsDefinition();
     if ([pageID isEqualToString:@"menus"]) return YTMACEMusicMenuDefinition();
     if ([pageID isEqualToString:@"general"]) return YTMACEMusicGeneralDefinition();
     if ([pageID isEqualToString:@"downloads"]) return YTMACEDownloadsDefinition();

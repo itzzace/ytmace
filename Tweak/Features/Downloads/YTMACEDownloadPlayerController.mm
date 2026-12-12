@@ -1488,6 +1488,7 @@ static NSString *YTMACERepeatModeText(NSInteger mode) {
     self.thumb.layer.cornerRadius = 6.0;
     self.thumb.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.08];
     self.durationBadge = [UILabel new];
+    self.durationBadge.accessibilityIdentifier = @"ytmace.keepColors";
     self.durationBadge.font = [UIFont monospacedDigitSystemFontOfSize:10.0 weight:UIFontWeightSemibold];
     self.durationBadge.textColor = UIColor.whiteColor;
     self.durationBadge.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.75];

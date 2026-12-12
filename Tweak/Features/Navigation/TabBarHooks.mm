@@ -1508,6 +1508,8 @@ static void YTMACESetLabelColor(UILabel *label, UIColor *color) {
 }
 
 static void YTMACEPivotLabelSetTextColor(UILabel *receiver, SEL selector, UIColor *color) {
+    // Light Theme turns Music's white text dark (this is the one UILabel hook).
+    color = YTMACEMusicLightText(receiver, color);
     if (YTMACETintMode != 0) {
         UIView *item = YTMACEPivotItemAncestor(receiver);
         if (item != nil) {

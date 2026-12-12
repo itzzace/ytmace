@@ -12,6 +12,19 @@
 
 NSString * const YTMACEHideCastKey = @"YTMACE.Preference.Music.CastButtonHidden";
 NSString * const YTMACEHideHistoryKey = @"YTMACE.Preference.Music.HistoryButtonHidden";
+static NSString * const YTMACEHideNotificationsKey = @"YTMACE.Preference.Music.NotificationsButtonHidden";
+static NSString * const YTMACEHideAskMusicKey = @"YTMACE.Preference.Music.AskMusicButtonHidden";
+
+// The bell and Ask Music are the same button class with the same ID; only the
+// bell has the red unread dot.
+static NSString *YTMACEActivityButtonKind(UIView *button) {
+    Class activity = NSClassFromString(@"YTMNavbarActivityButton");
+    if (activity == Nil || ![button isKindOfClass:activity]) return nil;
+    Ivar dot = class_getInstanceVariable(button.class, "_redDotView");
+    Ivar count = class_getInstanceVariable(button.class, "_unreadCountLabel");
+    BOOL bell = (dot && object_getIvar(button, dot) != nil) || (count && object_getIvar(button, count) != nil);
+    return bell ? YTMACEHideNotificationsKey : YTMACEHideAskMusicKey;
+}
 NSString * const YTMACEHideChipsKey = @"YTMACE.Preference.Music.FilterChipsHidden";
 static NSString * const YTMACEPromptsKey = @"YTMACE.Preference.Ads.PremiumPromosHidden";
 
@@ -131,6 +144,8 @@ static void YTMACEAddRight(id self, SEL _cmd, UIView *button) {
         YTMACESetLibraryDownloadsShown(self, YES);
         return;
     }
+    NSString *activityKey = YTMACEActivityButtonKind(button);
+    if (activityKey != nil && YTMACEFeatureEnabled(activityKey)) return;
     if (YTMACEIsHistoryButton(button)) {
         if (!YTMACEFeatureEnabled(YTMACEHideHistoryKey)) ((void (*)(id, SEL, id))OriginalAddRight)(self, _cmd, button);
         YTMACEAddLibraryDownloadsButton(self);
@@ -489,6 +504,8 @@ static const void *YTMACEMiniBackdropColorAssociation = &YTMACEMiniBackdropColor
 static const void *YTMACEMiniStripColorAssociation = &YTMACEMiniStripColorAssociation;
 static IMP OriginalGradientSetBackground;
 
+static const void *YTMACEMiniShadowAssociation = &YTMACEMiniShadowAssociation;
+
 static void YTMACEApplyMiniBackdrop(UIView *self) {
     Class mini = NSClassFromString(@"YTMMiniPlayerView");
     BOOL hasMini = NO;
@@ -509,6 +526,21 @@ static void YTMACEApplyMiniBackdrop(UIView *self) {
         if (saved != nil) {
             ((void (*)(id, SEL, id))OriginalGradientSetBackground)(self, @selector(setBackgroundColor:), saved);
             objc_setAssociatedObject(self, YTMACEMiniBackdropColorAssociation, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    }
+    // And the dark shadow around it, which showed as a glow around the glass.
+    UIView *watch = self.superview;
+    NSMutableArray<CALayer *> *shadowed = [NSMutableArray array];
+    for (CALayer *layer in watch.layer.sublayers) [shadowed addObject:layer];
+    for (UIView *sibling in watch.subviews) if (sibling != self) [shadowed addObject:sibling.layer];
+    for (CALayer *layer in shadowed) {
+        NSNumber *saved = objc_getAssociatedObject(layer, YTMACEMiniShadowAssociation);
+        if (clear && layer.shadowOpacity > 0.0) {
+            objc_setAssociatedObject(layer, YTMACEMiniShadowAssociation, @(layer.shadowOpacity), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            layer.shadowOpacity = 0.0;
+        } else if (!clear && saved != nil) {
+            layer.shadowOpacity = saved.floatValue;
+            objc_setAssociatedObject(layer, YTMACEMiniShadowAssociation, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
     }
     // Plus the black strip the watch view keeps right under it.
@@ -563,7 +595,22 @@ static void YTMACEGradientSetFrame(UIView *self, SEL _cmd, CGRect frame) {
     YTMACEApplyMiniBackdrop(self);
 }
 
+// YouTube Music has no light mode, but iOS light mode still turned its glass
+// (tab bar, mini player, sheets) and YTMACE's pages light. Keep its windows dark.
+static void YTMACEKeepWindowDark(NSNotification *note) {
+    UIWindow *window = note.object;
+    if (YTMACEMusicLightThemeOn()) return;
+    if ([window isKindOfClass:UIWindow.class] && window.overrideUserInterfaceStyle != UIUserInterfaceStyleDark)
+        window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+}
+
 void YTMACEInstallMusicInterfaceHooks(void) {
+    [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeVisibleNotification object:nil
+                                                     queue:NSOperationQueue.mainQueue
+                                                usingBlock:^(NSNotification *note) { YTMACEKeepWindowDark(note); }];
+    [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeKeyNotification object:nil
+                                                     queue:NSOperationQueue.mainQueue
+                                                usingBlock:^(NSNotification *note) { YTMACEKeepWindowDark(note); }];
     YTMACEInstallInstanceHook(@"YTMMiniPlayerView", @"setBackgroundColor:",
                               (IMP)YTMACEMiniSetBackground, &OriginalMiniSetBackground);
     YTMACEInstallInstanceHook(@"YTMMiniPlayerView", @"layoutSubviews", (IMP)YTMACEMiniLayout, &OriginalMiniLayout);

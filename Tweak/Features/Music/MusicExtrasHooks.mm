@@ -3,6 +3,9 @@
 #import "../../Runtime/Preferences.h"
 #import "../../Runtime/Localization.h"
 #import "../Downloads/DownloadLog.h"
+#import "../Playback/YouTubeVolume.h"
+
+#import <AVFoundation/AVFoundation.h>
 
 #import <MediaPlayer/MediaPlayer.h>
 #import <UIKit/UIKit.h>
@@ -44,7 +47,8 @@ static BOOL YTMACENoVideoQueue(id self, SEL _cmd, id item) {
 #pragma mark - OLED black
 
 static BOOL YTMACEMusicOLED(void) {
-    return YTMACEFeatureEnabled(YTMACEMusicOLEDKey);
+    // OLED is a dark-theme option; the light theme takes priority.
+    return YTMACEFeatureEnabled(YTMACEMusicOLEDKey) && !YTMACEMusicLightThemeOn();
 }
 
 // Music's near-black shades (black0 is the #030303 page background).
@@ -52,6 +56,10 @@ static void YTMACEHookBlackShade(NSString *name) {
     IMP *original = (IMP *)calloc(1, sizeof(IMP));
     SEL selector = NSSelectorFromString(name);
     IMP imp = imp_implementationWithBlock(^id(id self) {
+        if (YTMACEMusicLightThemeOn()) {
+            id color = *original != NULL ? ((id (*)(id, SEL))*original)(self, selector) : nil;
+            return [color isKindOfClass:UIColor.class] ? YTMACELightSurface(color) : color;
+        }
         if (YTMACEMusicOLED()) return UIColor.blackColor;
         return *original != NULL ? ((id (*)(id, SEL))*original)(self, selector) : nil;
     });
@@ -82,13 +90,108 @@ static void YTMACEBrowseBackgroundLayout(UIView *self, SEL _cmd) {
     Ivar ivar = class_getInstanceVariable(self.class, "_imageView");
     UIView *image = ivar ? object_getIvar(self, ivar) : nil;
     if (![image isKindOfClass:UIView.class]) return;
-    image.hidden = YTMACEMusicOLED();
-    if (YTMACEMusicOLED()) self.backgroundColor = UIColor.blackColor;
+    image.hidden = YTMACEMusicOLED() || YTMACEMusicLightThemeOn();
+    if (YTMACEMusicLightThemeOn()) self.backgroundColor = UIColor.whiteColor;
+    else if (YTMACEMusicOLED()) self.backgroundColor = UIColor.blackColor;
 }
 
 #pragma mark - Volume bar
 
 static const void *YTMACEVolumeBarAssociation = &YTMACEVolumeBarAssociation;
+
+// Volume Boost: one slider from 0 to the boost max. Up to 100% it is the
+// phone's volume (through the hidden system slider), past 100% Music's boost.
+static UISlider *YTMACESystemVolumeSlider(UIView *bar) {
+    for (UIView *sub in [bar viewWithTag:3].subviews) {
+        if ([sub isKindOfClass:UISlider.class]) return (UISlider *)sub;
+    }
+    return nil;
+}
+
+@interface YTMACEBoostSlider : UISlider
+@property (nonatomic, weak) UIView *bar;
+@end
+
+@implementation YTMACEBoostSlider
+
+- (void)refreshFromSystem {
+    if (self.isTracking) return;
+    double boost = YTMACEYouTubeVolume();
+    float system = AVAudioSession.sharedInstance.outputVolume;
+    self.maximumValue = (float)YTMACEYouTubeVolumeMax();
+    self.value = boost > 1.001 ? (float)boost : system;
+    [self refreshLook];
+}
+
+- (void)refreshLook {
+    BOOL boosted = self.value > 1.001f;
+    self.minimumTrackTintColor = boosted ? UIColor.systemRedColor : UIColor.whiteColor;
+    UILabel *percent = (UILabel *)[self.bar viewWithTag:5];
+    UIView *high = [self.bar viewWithTag:2];
+    percent.text = [NSString stringWithFormat:@"%.0f%%", self.value * 100.0f];
+    percent.hidden = !boosted;
+    high.hidden = boosted;
+}
+
+- (void)changed {
+    UISlider *system = YTMACESystemVolumeSlider(self.bar);
+    float value = self.value;
+    // Snap to 100% around the boundary so it's easy to land on.
+    if (fabsf(value - 1.0f) < 0.03f) value = 1.0f;
+    float systemValue = MIN(1.0f, value);
+    if (system != nil && fabsf(system.value - systemValue) > 0.001f) {
+        system.value = systemValue;
+        [system sendActionsForControlEvents:UIControlEventValueChanged];
+    }
+    YTMACESetYouTubeVolume(MAX(1.0, (double)value));
+    [self refreshLook];
+}
+
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change
+                       context:(void *)context {
+    dispatch_async(dispatch_get_main_queue(), ^{ [self refreshFromSystem]; });
+}
+
+- (void)dealloc {
+    @try { [AVAudioSession.sharedInstance removeObserver:self forKeyPath:@"outputVolume"]; }
+    @catch (__unused NSException *e) {}
+}
+
+@end
+
+static void YTMACEUpdateBoostSlider(UIView *bar) {
+    YTMACEBoostSlider *boost = (YTMACEBoostSlider *)[bar viewWithTag:4];
+    UIView *volume = [bar viewWithTag:3];
+    BOOL on = YTMACEVolumeBoostOn();
+    if (on && boost == nil) {
+        boost = [YTMACEBoostSlider new];
+        boost.tag = 4;
+        boost.bar = bar;
+        boost.minimumValue = 0.0f;
+        boost.maximumTrackTintColor = [UIColor colorWithWhite:1.0 alpha:0.25];
+        UIImageSymbolConfiguration *thumbConfig = [UIImageSymbolConfiguration configurationWithPointSize:10.0];
+        UIImage *thumb = [[UIImage systemImageNamed:@"circle.fill" withConfiguration:thumbConfig]
+            imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
+        [boost setThumbImage:thumb forState:UIControlStateNormal];
+        [boost addTarget:boost action:@selector(changed) forControlEvents:UIControlEventValueChanged];
+        [bar addSubview:boost];
+        UILabel *percent = [UILabel new];
+        percent.tag = 5;
+        percent.font = [UIFont monospacedDigitSystemFontOfSize:11.0 weight:UIFontWeightSemibold];
+        percent.textColor = UIColor.systemRedColor;
+        percent.textAlignment = NSTextAlignmentRight;
+        [bar addSubview:percent];
+        // The phone's volume buttons move the bar too.
+        [AVAudioSession.sharedInstance addObserver:boost forKeyPath:@"outputVolume" options:0 context:NULL];
+        [boost refreshFromSystem];
+    }
+    boost.hidden = !on;
+    [bar viewWithTag:5].hidden = !on || boost.value <= 1.001f;
+    [bar viewWithTag:2].hidden = on && boost.value > 1.001f;
+    // The system slider stays (it's what sets the phone's volume) but out of sight.
+    volume.alpha = on ? 0.02 : 1.0;
+    volume.userInteractionEnabled = !on;
+}
 
 static UIView *YTMACEMakeVolumeBar(void) {
     UIView *bar = [UIView new];
@@ -211,6 +314,9 @@ static void YTMACEWatchLayout(UIView *self, SEL _cmd) {
     high.frame = CGRectMake(CGRectGetWidth(bar.bounds) - 24.0, 0, 24.0, height);
     const CGFloat sliderHeight = MIN(30.0, height);
     volume.frame = CGRectMake(28.0, (height - sliderHeight) / 2.0, CGRectGetWidth(bar.bounds) - 28.0 - 32.0, sliderHeight);
+    YTMACEUpdateBoostSlider(bar);
+    [bar viewWithTag:4].frame = volume.frame;
+    [bar viewWithTag:5].frame = CGRectMake(CGRectGetWidth(bar.bounds) - 40.0, 0, 40.0, height);
     // Above the tabs; it's hidden as soon as their panel starts sliding up.
     [self bringSubviewToFront:bar];
 }

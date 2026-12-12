@@ -2,6 +2,7 @@
 #import "Features/Downloads/SABRDownloader.h"
 #import "Features/Downloads/DownloadLog.h"
 #import "Runtime/Preferences.h"
+#import "Features/Playback/YouTubeVolume.h"
 
 #import <UIKit/UIKit.h>
 
@@ -44,6 +45,9 @@ static void YTMACEInstallModules(void) {
     YTMACE_MODULE(YTMACEInstallCommentGIFHooks);
     YTMACE_MODULE(YTMACEInstallMusicSettingsEntryHooks);
     YTMACE_MODULE(YTMACEInstallUpdateCheck);
+    YTMACE_MODULE(YTMACEInstallYouTubeVolumeHooks);
+    YTMACE_MODULE(YTMACEInstallMusicGestureHooks);
+    YTMACE_MODULE(YTMACEInstallMusicLightThemeHooks);
 }
 
 __attribute__((constructor))
