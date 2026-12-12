@@ -110,6 +110,16 @@ static BOOL YTMACESheetsAlwaysDark(void) {
     return [NSBundle.mainBundle.bundleIdentifier containsString:@"youtubemusic"] && !YTMACEMusicLightThemeOn();
 }
 
+// traitOverrides is iOS 17 SDK only; call it by name so older SDKs still build.
+static void YTMACESheetForceDark(UIViewController *controller) {
+    id presenter = controller.sheetPresentationController;
+    SEL overrides = NSSelectorFromString(@"traitOverrides");
+    if (![presenter respondsToSelector:overrides]) return;
+    id traits = ((id (*)(id, SEL))objc_msgSend)(presenter, overrides);
+    SEL style = NSSelectorFromString(@"setUserInterfaceStyle:");
+    if ([traits respondsToSelector:style]) ((void (*)(id, SEL, NSInteger))objc_msgSend)(traits, style, UIUserInterfaceStyleDark);
+}
+
 static UIVisualEffect *YTMACESheetGlassEffect(void) {
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
@@ -321,9 +331,7 @@ static BOOL YTMACEMakeNativeSheet(UIViewController *sheet) {
         sheet.modalPresentationStyle = UIModalPresentationPageSheet;
         // YouTube Music is always dark with white text; keep its glass dark in light mode.
         if (YTMACESheetsAlwaysDark()) sheet.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-        if (YTMACESheetsAlwaysDark() && [sheet.sheetPresentationController respondsToSelector:@selector(traitOverrides)]) {
-            if (@available(iOS 17.0, *)) sheet.sheetPresentationController.traitOverrides.userInterfaceStyle = UIUserInterfaceStyleDark;
-        }
+        if (YTMACESheetsAlwaysDark()) YTMACESheetForceDark(sheet);
         UISheetPresentationController *native = sheet.sheetPresentationController;
         if (native == nil) return NO;
         __weak UIViewController *weakSheet = sheet;
@@ -2051,9 +2059,7 @@ static BOOL YTMACEPresentRowSheet(UIViewController *receiver, SEL selector, UIVi
         ours.headerSubtitle = headerTexts.count > 1 ? headerTexts[1] : nil;
         ours.modalPresentationStyle = UIModalPresentationPageSheet;
         if (YTMACESheetsAlwaysDark()) ours.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-        if (YTMACESheetsAlwaysDark() && [ours.sheetPresentationController respondsToSelector:@selector(traitOverrides)]) {
-            if (@available(iOS 17.0, *)) ours.sheetPresentationController.traitOverrides.userInterfaceStyle = UIUserInterfaceStyleDark;
-        }
+        if (YTMACESheetsAlwaysDark()) YTMACESheetForceDark(ours);
         UISheetPresentationController *native = ours.sheetPresentationController;
         __weak YTMACERowSheetController *weakOurs = ours;
         if (@available(iOS 16.0, *)) {

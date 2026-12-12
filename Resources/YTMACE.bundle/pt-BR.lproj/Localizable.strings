@@ -1312,9 +1312,7 @@
 "Save or restore settings and downloads" = "Salve ou restaure configurações e downloads";
 "YouTube Music, your way." = "YouTube Music, do seu jeito.";
 "Songs, albums and playlists, without Premium." = "Músicas, álbuns e playlists, sem Premium.";
-"Background play, no ads, speed and sleep timer." = "Reprodução em segundo plano, sem anúncios, velocidade e timer.";
 "Dislike counts on every song." = "Contagem de não gostei em cada música.";
-"OLED, tabs, menus and Liquid Glass." = "OLED, abas, menus e Liquid Glass.";
 "Find settings in your account menu, under YTMACE." = "As configurações ficam no menu da conta, em YTMACE.";
 "%lu songs" = "%lu músicas";
 "Language, links, and cache" = "Idioma, links e cache";
@@ -1361,3 +1359,5 @@
 "Swipe up or down on the left half of the artwork." = "Deslize para cima ou para baixo na metade esquerda da capa.";
 "Swipe up or down on the right half of the artwork." = "Deslize para cima ou para baixo na metade direita da capa.";
 "Lets the volume bar go past 100%. A Volume Boost swipe works without this." = "A barra de volume pode passar de 100%. Um deslize de Reforço de volume funciona sem isso.";
+"Background play, no ads, PiP, speed and sleep timer." = "Reprodução em segundo plano, sem anúncios, PiP, velocidade e timer.";
+"Light theme, OLED, tabs, menus and Liquid Glass." = "Tema claro, OLED, abas, menus e Liquid Glass.";

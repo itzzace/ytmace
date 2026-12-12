@@ -272,13 +272,13 @@ static CAGradientLayer *YTMACEGlowLayer(UIColor *color) {
         [self rowWithImage:YTMACEDownloadTabImage(NO) title:YTMACELocalized(@"Downloads")
                      detail:YTMACELocalized(@"Songs, albums and playlists, without Premium.")],
         [self rowWithImage:[UIImage systemImageNamed:@"play.circle"] title:YTMACELocalized(@"Playback")
-                     detail:YTMACELocalized(@"Background play, no ads, speed and sleep timer.")],
+                     detail:YTMACELocalized(@"Background play, no ads, PiP, speed and sleep timer.")],
         [self rowWithImage:YTMACEAssetImage(@"sponsorblock_shield_template", @"forward.end") title:YTMACELocalized(@"SponsorBlock")
                      detail:YTMACELocalized(@"Skip the non-music parts of music videos.")],
         [self rowWithImage:[UIImage systemImageNamed:@"hand.thumbsdown"] title:YTMACELocalized(@"Return YouTube Dislike")
                      detail:YTMACELocalized(@"Dislike counts on every song.")],
         [self rowWithImage:[UIImage systemImageNamed:@"drop"] title:YTMACELocalized(@"Interface")
-                     detail:YTMACELocalized(@"OLED, tabs, menus and Liquid Glass.")],
+                     detail:YTMACELocalized(@"Light theme, OLED, tabs, menus and Liquid Glass.")],
     ];
 
     UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[title, subtitle]];

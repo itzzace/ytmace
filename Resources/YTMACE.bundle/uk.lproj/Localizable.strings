@@ -1311,9 +1311,7 @@
 "Save or restore settings and downloads" = "Зберегти або відновити налаштування й завантаження";
 "YouTube Music, your way." = "YouTube Music по-своєму.";
 "Songs, albums and playlists, without Premium." = "Пісні, альбоми й плейлисти без Premium.";
-"Background play, no ads, speed and sleep timer." = "Фонове відтворення, без реклами, швидкість і таймер сну.";
 "Dislike counts on every song." = "Кількість дизлайків у кожної пісні.";
-"OLED, tabs, menus and Liquid Glass." = "OLED, вкладки, меню та Liquid Glass.";
 "Find settings in your account menu, under YTMACE." = "Налаштування — в меню акаунта, у розділі YTMACE.";
 "%lu songs" = "Треки: %lu";
 "Language, links, and cache" = "Мова, посилання та кеш";
@@ -1360,3 +1358,5 @@
 "Swipe up or down on the left half of the artwork." = "Проведіть вгору або вниз по лівій половині обкладинки.";
 "Swipe up or down on the right half of the artwork." = "Проведіть вгору або вниз по правій половині обкладинки.";
 "Lets the volume bar go past 100%. A Volume Boost swipe works without this." = "Смуга гучності може перевищувати 100%. Свайп «Підсилення гучності» працює і без цього.";
+"Background play, no ads, PiP, speed and sleep timer." = "Фонове відтворення, без реклами, PiP, швидкість і таймер сну.";
+"Light theme, OLED, tabs, menus and Liquid Glass." = "Світла тема, OLED, вкладки, меню та Liquid Glass.";

@@ -12,10 +12,11 @@ News, test builds and giveaways: [Telegram](https://t.me/ytkace)
 |---|---|
 | Downloads | Songs, albums and playlists without Premium, saved to a Downloads tab in your Library |
 | Ad blocking | Ads between songs, feed ads and Premium prompts |
-| Playback | Background play, speed, sleep timer, seek buttons, hold to seek and a fix for streams that fail to play |
+| Playback | Background play, picture in picture, audio and video switch without Premium, speed, sleep timer, seek buttons, hold to seek and a fix for streams that fail to play |
+| Volume | Volume bar in the player, Volume Boost past 100%, and swipe on the artwork for volume or brightness |
 | SponsorBlock | Skip the non-music parts of music videos |
 | Return YouTube Dislike | Dislike counts on every song |
-| Interface | OLED, Liquid Glass, tab bar editing and menu cleanup |
+| Interface | Light theme (or follow the system), OLED, Liquid Glass, tab bar editing, hidden buttons and menu cleanup |
 | Settings | YTMACE in the account menu, searchable settings, backup and restore, and 17 languages |
 
 ## Compatibility
@@ -89,7 +90,7 @@ Tap your avatar in YouTube Music and choose YTMACE.
 
 ## Privacy
 
-YTMACE has no activation service, analytics, telemetry or updater.
+YTMACE has no activation service, analytics or telemetry. Update Alerts, when turned on, checks GitHub once a day for a new version.
 
 ## Contributing
 

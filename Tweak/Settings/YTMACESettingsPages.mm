@@ -2871,6 +2871,8 @@ static NSDictionary *YTMACEMusicSetupDefinition(void) {
                                @"YTMACE.Preference.ActionBar.ReturnDislike"),
             YTMACEToggleDetail(@"Speed Button", @"Adds a playback speed button to the top of the player.", YTMACESpeedKey),
             YTMACEToggleDetail(@"Sleep Timer", @"Adds a sleep timer button to the top of the player.", YTMACESleepTimerKey),
+            YTMACEToggleDetail(@"Picture in Picture", @"Keep videos playing in a small window when you leave the app.",
+                               @"YTMACE.Preference.Music.PiP"),
             YTMACEPickerDetail(@"Start Songs In", @"Open every song as audio or as the music video.",
                                @"YTMACE.Preference.Music.StartMode", @[@"Default", @"Audio", @"Video"], @[@0, @1, @2], 0)
         ]
