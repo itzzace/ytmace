@@ -391,7 +391,7 @@ void YTMACEShowRestartNotice(UIViewController *controller) {
     notice.layer.masksToBounds = YES;
     notice.translatesAutoresizingMaskIntoConstraints = NO;
     UILabel *label = [UILabel new];
-    label.text = YTMACELocalized(@"Your changes take effect once YouTube restarts.");
+    label.text = YTMACELocalized(@"Your changes take effect once YouTube Music restarts.");
     label.textColor = UIColor.labelColor;
     label.font = [UIFont systemFontOfSize:13.0];
     label.numberOfLines = 2;

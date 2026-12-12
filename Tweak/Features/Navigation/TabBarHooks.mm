@@ -396,7 +396,7 @@ static NSString *YTMACEHideKeyForToken(NSString *token) {
     NSDictionary *keys = @{
         @"home": @"YTMACE.Preference.Tabs.Hidden.Home",
         @"search": @"YTMACE.Preference.Tabs.Hidden.Search",
-        @"explore": @"YTMACE.Preference.Tabs.Hidden.Explore",
+        @"explore": @"YTMACE.Preference.Tabs.Hidden.ExploreTab",
         @"samples": @"YTMACE.Preference.Tabs.Hidden.Samples",
         @"library": @"YTMACE.Preference.Tabs.Hidden.Library",
         @"upgrade": @"YTMACE.Preference.Tabs.Hidden.Upgrade"
@@ -794,10 +794,19 @@ static void YTMACESetPivotRenderer(id receiver, SEL selector, id renderer) {
             NSDictionary *customNames =
                 [NSUserDefaults.standardUserDefaults dictionaryForKey:@"YTMACE.Preference.Tabs.Names"];
             [extraTabs removeAllObjects];
+            // Explore, for accounts Music doesn't send it to. Only added once
+            // it's turned on in Tabs, so accounts that already have it keep theirs.
+            [extraTabs addObject:@{@"token": @"explore", @"id": @"FEmusic_explore",
+                @"title": YTMACELocalized(@"Explore"), @"key": @"YTMACE.Preference.Tabs.Hidden.ExploreTab",
+                @"icon": @1015, @"optIn": @YES}];
             for (NSDictionary *entry in extraTabs) {
                 NSString *token = entry[@"token"];
                 if ([NSUserDefaults.standardUserDefaults boolForKey:entry[@"key"]] ||
                     [present containsObject:token]) {
+                    continue;
+                }
+                if ([entry[@"optIn"] boolValue] &&
+                    [NSUserDefaults.standardUserDefaults objectForKey:entry[@"key"]] == nil) {
                     continue;
                 }
                 NSString *title = customNames[token] ?: entry[@"title"];
@@ -1324,6 +1333,7 @@ static NSDictionary *YTMACEExtraTabIcon(NSString *token) {
             @"notifications": @[@"ic_notifications_none_3x_Normal",
                                  @"ic_notifications_3x_Normal",
                                  @"bell", @"bell.fill"],
+            @"explore": @[@"", @"", @"safari", @"safari.fill"],
             @"customplaylist": @[@"playlist", @"playlist_fill",
                                   @"list.bullet.rectangle", @"list.bullet.rectangle.fill"],
             @"watchlater": @[@"clock_24pt_3x_Normal",

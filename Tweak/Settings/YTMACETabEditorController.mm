@@ -150,15 +150,26 @@ static NSString *YTMACEPlaylistIDFromText(NSString *text) {
     NSArray *defaults = @[
         [self tab:@"home" title:YTMACELocalized(@"Home") symbol:@"house" key:@"YTMACE.Preference.Tabs.Hidden.Home"],
         [self tab:@"search" title:YTMACELocalized(@"Search") symbol:@"magnifyingglass" key:@"YTMACE.Preference.Tabs.Hidden.Search"],
-        [self tab:@"explore" title:YTMACELocalized(@"Explore") symbol:@"safari" key:@"YTMACE.Preference.Tabs.Hidden.Explore"],
+        [self tab:@"explore" title:YTMACELocalized(@"Explore") symbol:@"safari" key:@"YTMACE.Preference.Tabs.Hidden.ExploreTab"],
         [self tab:@"samples" title:YTMACELocalized(@"Samples") symbol:@"play.square.stack" key:@"YTMACE.Preference.Tabs.Hidden.Samples"],
         [self tab:@"library" title:YTMACELocalized(@"Library") symbol:@"bookmark" key:@"YTMACE.Preference.Tabs.Hidden.Library"],
         [self tab:@"upgrade" title:YTMACELocalized(@"Upgrade") symbol:@"play.circle" key:@"YTMACE.Preference.Tabs.Hidden.Upgrade"]
     ];
+    // Only list tabs Music actually sent this account (recorded by the tab
+    // bar hook); Explore and Samples don't exist for most accounts.
+    NSArray *known = [NSUserDefaults.standardUserDefaults arrayForKey:@"YTMACE.Preference.Tabs.Known"];
+    if (known.count != 0) {
+        defaults = [defaults filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:
+            ^BOOL(NSDictionary *tab, __unused NSDictionary *bindings) {
+                // Explore can always be added; YTMACE builds it if Music doesn't.
+                return [known containsObject:tab[@"token"]] || [tab[@"token"] isEqualToString:@"explore"];
+            }]];
+    }
     self.activeTabs = [NSMutableArray array];
     self.inactiveTabs = [NSMutableArray array];
     for (NSMutableDictionary *tab in defaults) {
-        BOOL initiallyInactive = NO;
+        // Explore starts off unless Music already sends it.
+        BOOL initiallyInactive = [tab[@"token"] isEqualToString:@"explore"] && ![known containsObject:@"explore"];
         id stored = YTMACEPreferenceObject(tab[@"key"]);
         BOOL hidden = [stored respondsToSelector:@selector(boolValue)] ? [stored boolValue] : initiallyInactive;
         YTMACESetPreference(tab[@"key"], hidden);
