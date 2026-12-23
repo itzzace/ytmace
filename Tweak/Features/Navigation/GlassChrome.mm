@@ -932,6 +932,64 @@ static void YTMACEMusicNavUnwrap(UIView *bar, UIVisualEffectView *glass) {
     [glass removeFromSuperview];
 }
 
+// A pressed button can stretch past the bar. Under it the header cuts it off,
+// and in Library the chip row (a solid view) covers it. So while one is pressed
+// the bar goes on top and the header stops clipping; both are put back after,
+// since the header needs the clipping when it collapses on scroll.
+static const void *YTMACEMusicNavFreedAssociation = &YTMACEMusicNavFreedAssociation;
+static const void *YTMACEMusicNavPressAssociation = &YTMACEMusicNavPressAssociation;
+
+@interface YTMACEMusicNavPress : NSObject <UIGestureRecognizerDelegate>
+@end
+
+@implementation YTMACEMusicNavPress
+
++ (instancetype)shared {
+    static YTMACEMusicNavPress *shared;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ shared = [self new]; });
+    return shared;
+}
+
+- (void)pressed:(UILongPressGestureRecognizer *)press {
+    UIView *bar = press.view.superview;
+    if (bar == nil) return;
+    if (press.state == UIGestureRecognizerStateBegan) {
+        // A new press cancels the restore the last one scheduled.
+        objc_setAssociatedObject(bar, YTMACEMusicNavPressAssociation, [NSObject new], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        NSMutableArray<UIView *> *freed = objc_getAssociatedObject(bar, YTMACEMusicNavFreedAssociation);
+        if (freed == nil) {
+            freed = [NSMutableArray array];
+            objc_setAssociatedObject(bar, YTMACEMusicNavFreedAssociation, freed, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        bar.layer.zPosition = 1.0;
+        // The header only, not the page behind it.
+        for (UIView *view = bar.superview; view != nil && CGRectGetHeight(view.bounds) < 300.0; view = view.superview) {
+            if (!view.clipsToBounds) continue;
+            view.clipsToBounds = NO;
+            [freed addObject:view];
+        }
+    } else if (press.state == UIGestureRecognizerStateEnded || press.state == UIGestureRecognizerStateCancelled ||
+               press.state == UIGestureRecognizerStateFailed) {
+        // Give the glass time to spring back.
+        id token = objc_getAssociatedObject(bar, YTMACEMusicNavPressAssociation);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (objc_getAssociatedObject(bar, YTMACEMusicNavPressAssociation) != token) return;
+            NSMutableArray<UIView *> *freed = objc_getAssociatedObject(bar, YTMACEMusicNavFreedAssociation);
+            for (UIView *view in freed) view.clipsToBounds = YES;
+            [freed removeAllObjects];
+            bar.layer.zPosition = 0.0;
+        });
+    }
+}
+
+- (BOOL)gestureRecognizer:(__unused UIGestureRecognizer *)gesture
+    shouldRecognizeSimultaneouslyWithGestureRecognizer:(__unused UIGestureRecognizer *)other {
+    return YES;
+}
+
+@end
+
 static void YTMACEMusicNavWrap(UIView *bar, UIButton *button) {
     UIView *around = button.superview.superview;
     UIVisualEffectView *glass = around.superview == bar && YTMACEIsMusicNavWrap(around)
@@ -948,6 +1006,14 @@ static void YTMACEMusicNavWrap(UIView *bar, UIButton *button) {
         }
         glass = [[UIVisualEffectView alloc] initWithEffect:effect];
         glass.tag = YTMACEMusicNavWrapTag;
+        UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc]
+            initWithTarget:YTMACEMusicNavPress.shared action:@selector(pressed:)];
+        press.minimumPressDuration = 0.0;
+        press.allowableMovement = CGFLOAT_MAX;
+        press.cancelsTouchesInView = NO;
+        press.delaysTouchesEnded = NO;
+        press.delegate = YTMACEMusicNavPress.shared;
+        [glass addGestureRecognizer:press];
         glass.clipsToBounds = NO;
         glass.layer.cornerCurve = kCACornerCurveContinuous;
     }
