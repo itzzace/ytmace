@@ -115,6 +115,7 @@ static BOOL YTMACEBarHasOfflineButton(UIView *view) {
 static IMP OriginalResetRight;
 static void YTMACEResetRight(UIView *self, SEL _cmd) {
     if (OriginalResetRight != NULL) ((void (*)(id, SEL))OriginalResetRight)(self, _cmd);
+    [self setNeedsLayout]; // clears the glass of the buttons that just left
     // The button can be added back right after a reset, so check a bit later.
     __weak UIView *weakBar = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
