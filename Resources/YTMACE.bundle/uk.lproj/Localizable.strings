@@ -1403,3 +1403,5 @@
 "The Translate button in Lyrics shows a translation under each line, using Google Translate." = "Кнопка «Перекласти» в тексті пісні показує переклад під кожним рядком через Google Перекладач.";
 "Grouped" = "Разом";
 "Individual" = "Окремо";
+"Everything" = "Усе";
+"Settings Only" = "Лише налаштування";

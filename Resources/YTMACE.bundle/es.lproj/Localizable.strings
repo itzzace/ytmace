@@ -1429,3 +1429,5 @@ This requires a YouTube restart to take effect." = "✅ Los hooks de recuperaci�
 "The Translate button in Lyrics shows a translation under each line, using Google Translate." = "El botón Traducir de la letra muestra una traducción bajo cada línea, con el Traductor de Google.";
 "Grouped" = "Agrupados";
 "Individual" = "Individuales";
+"Everything" = "Todo";
+"Settings Only" = "Solo ajustes";

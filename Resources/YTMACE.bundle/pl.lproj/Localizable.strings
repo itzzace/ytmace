@@ -1429,3 +1429,5 @@ This requires a YouTube restart to take effect." = "✅ Przywracanie odtwarzania
 "The Translate button in Lyrics shows a translation under each line, using Google Translate." = "Przycisk Tłumacz w tekście pokazuje tłumaczenie pod każdym wierszem, przez Tłumacz Google.";
 "Grouped" = "Razem";
 "Individual" = "Osobno";
+"Everything" = "Wszystko";
+"Settings Only" = "Tylko ustawienia";

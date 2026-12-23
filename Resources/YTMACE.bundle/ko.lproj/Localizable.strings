@@ -1446,3 +1446,5 @@ This requires a YouTube restart to take effect." = "✅ 재생 복구 기능이 
 "The Translate button in Lyrics shows a translation under each line, using Google Translate." = "가사의 번역 버튼을 누르면 각 줄 아래에 번역이 표시됩니다(Google 번역 사용).";
 "Grouped" = "묶음";
 "Individual" = "개별";
+"Everything" = "전체";
+"Settings Only" = "설정만";

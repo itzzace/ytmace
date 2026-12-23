@@ -1446,3 +1446,5 @@ This requires a YouTube restart to take effect." = "✅ 再生の復帰機能は
 "The Translate button in Lyrics shows a translation under each line, using Google Translate." = "歌詞の翻訳ボタンで各行の下に訳を表示します（Google 翻訳を使用）。";
 "Grouped" = "まとめる";
 "Individual" = "個別";
+"Everything" = "すべて";
+"Settings Only" = "設定のみ";

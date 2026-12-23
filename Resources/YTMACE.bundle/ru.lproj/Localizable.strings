@@ -1446,3 +1446,5 @@ This requires a YouTube restart to take effect." = "✅ Восстановлен
 "The Translate button in Lyrics shows a translation under each line, using Google Translate." = "Кнопка «Перевести» в тексте песни показывает перевод под каждой строкой через Google Переводчик.";
 "Grouped" = "Вместе";
 "Individual" = "Отдельно";
+"Everything" = "Всё";
+"Settings Only" = "Только настройки";

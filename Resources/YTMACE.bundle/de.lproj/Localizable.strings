@@ -1446,3 +1446,5 @@ Wird erst nach einem Neustart von YouTube wirksam.";
 "The Translate button in Lyrics shows a translation under each line, using Google Translate." = "Die Übersetzen-Taste im Liedtext zeigt unter jeder Zeile eine Übersetzung, mit Google Übersetzer.";
 "Grouped" = "Gruppiert";
 "Individual" = "Einzeln";
+"Everything" = "Alles";
+"Settings Only" = "Nur Einstellungen";

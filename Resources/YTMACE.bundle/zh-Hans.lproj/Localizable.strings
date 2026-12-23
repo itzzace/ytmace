@@ -1446,3 +1446,5 @@ This requires a YouTube restart to take effect." = "✅ 播放恢复钩子将在
 "The Translate button in Lyrics shows a translation under each line, using Google Translate." = "歌词中的翻译按钮会在每行下方显示译文，使用 Google 翻译。";
 "Grouped" = "合并";
 "Individual" = "独立";
+"Everything" = "全部";
+"Settings Only" = "仅设置";

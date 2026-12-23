@@ -1463,3 +1463,5 @@ This requires a YouTube restart to take effect.";
 "The Translate button in Lyrics shows a translation under each line, using Google Translate." = "The Translate button in Lyrics shows a translation under each line, using Google Translate.";
 "Grouped" = "Grouped";
 "Individual" = "Individual";
+"Everything" = "Everything";
+"Settings Only" = "Settings Only";

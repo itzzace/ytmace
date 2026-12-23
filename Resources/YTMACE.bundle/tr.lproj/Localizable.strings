@@ -1446,3 +1446,5 @@ Geçerli olması için YouTube'un yeniden başlatılması gerekir.";
 "The Translate button in Lyrics shows a translation under each line, using Google Translate." = "Şarkı sözlerindeki Çevir düğmesi her satırın altında Google Çeviri ile çeviri gösterir.";
 "Grouped" = "Gruplu";
 "Individual" = "Ayrı";
+"Everything" = "Her şey";
+"Settings Only" = "Yalnızca ayarlar";
