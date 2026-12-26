@@ -1,4 +1,4 @@
-#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -14,6 +14,10 @@ FOUNDATION_EXPORT NSNotificationName const YTMACEDownloadJobsDidChangeNotificati
 @property(nonatomic, copy, nullable) YTMACEDownloadCancelHandler retryHandler;
 @property(nonatomic, copy, nullable) YTMACEDownloadPauseHandler pauseHandler;
 @property(nonatomic, assign) BOOL suppressed;
+// On while a playlist downloads: a swiped away card stays away until it ends.
+@property(nonatomic, assign) BOOL playlistRunning;
+// The card moves off the play controls while the full player is open.
+- (void)playerDidLayout:(UIView *)watchView;
 - (NSArray<NSDictionary *> *)jobSnapshot;
 - (void)cancelOrDismissJob:(NSString *)identifier;
 - (void)retryJob:(NSString *)identifier;

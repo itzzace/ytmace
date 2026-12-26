@@ -352,6 +352,7 @@ static void YTMACEFinishPlaylistRun(YTMACEPlaylistRun *run) {
             @"Play any video once to refresh downloads, then try again.");
     }
     dispatch_async(dispatch_get_main_queue(), ^{
+        YTMACEDownloadProgressView.sharedView.playlistRunning = NO;
         YTMACEShowNotice(message);
         [YTMACEDownloadCoordinator.sharedCoordinator
             flushBatchSharingFromView:nil];
@@ -478,6 +479,7 @@ static void YTMACEStartPlaylistDownload(NSArray<NSDictionary *> *items,
             [YTMACEDownloadCoordinator.sharedCoordinator beginBatchCaptions];
             YTMACEWaitForIdleDownloads(0, ^{
                 YTMACEPlaylistRun *run = [YTMACEPlaylistRun new];
+                YTMACEDownloadProgressView.sharedView.playlistRunning = YES;
                 run.queue = queue;
                 run.failed = [NSMutableArray array];
                 run.quality = quality;
