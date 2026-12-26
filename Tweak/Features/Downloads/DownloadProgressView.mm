@@ -440,6 +440,11 @@ NSNotificationName const YTMACEDownloadJobsDidChangeNotification = @"YTMACEDownl
     }
 }
 
+- (void)dismissFailedJob:(NSString *)identifier {
+    YTMACEDownloadProgressItem *item = identifier.length != 0 ? self.items[identifier] : nil;
+    if (item.failed) [self removeItem:identifier];
+}
+
 - (void)retryJob:(NSString *)identifier {
     YTMACEDownloadProgressItem *item = self.items[identifier];
     if (item == nil || !item.failed || self.retryHandler == nil) return;
