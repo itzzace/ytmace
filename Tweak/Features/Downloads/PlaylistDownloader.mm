@@ -559,6 +559,18 @@ static void YTMACEAddPlaylistToken(NSMutableArray<NSString *> *tokens, id token,
     else [tokens addObject:token];
 }
 
+static NSString *YTMACEVideoIDInThumbnail(NSDictionary *thumbnail) {
+    if (![thumbnail isKindOfClass:NSDictionary.class]) return nil;
+    NSDictionary *image = thumbnail[@"musicThumbnailRenderer"][@"thumbnail"];
+    NSArray *sizes = [image isKindOfClass:NSDictionary.class] ? image[@"thumbnails"] : nil;
+    NSDictionary *first = [sizes isKindOfClass:NSArray.class] ? sizes.firstObject : nil;
+    NSString *link = [first isKindOfClass:NSDictionary.class] ? first[@"url"] : nil;
+    NSURL *url = [link isKindOfClass:NSString.class] ? [NSURL URLWithString:link] : nil;
+    NSArray<NSString *> *parts = url.pathComponents;
+    if (![url.host hasSuffix:@"ytimg.com"] || parts.count < 3 || ![parts[1] hasPrefix:@"vi"]) return nil;
+    return parts[2];
+}
+
 static void YTMACECollectPlaylistJSON(id node, NSMutableArray<NSDictionary *> *items, NSMutableSet<NSString *> *seen,
                                       NSMutableArray<NSString *> *tokens, BOOL inList, NSUInteger depth) {
     if (depth > 40) return;
@@ -626,6 +638,9 @@ static void YTMACECollectPlaylistJSON(id node, NSMutableArray<NSDictionary *> *i
     NSDictionary *twoColumn = node[@"musicTwoColumnItemRenderer"];
     if ([twoColumn isKindOfClass:NSDictionary.class]) {
         NSString *videoID = twoColumn[@"navigationEndpoint"][@"watchEndpoint"][@"videoId"];
+        // Podcast episodes and songs Music greys out don't open a song, but
+        // their thumbnail link still has the ID.
+        if (videoID == nil) videoID = YTMACEVideoIDInThumbnail(twoColumn[@"thumbnail"]);
         if ([videoID isKindOfClass:NSString.class] && videoID.length == 11 && ![seen containsObject:videoID]) {
             NSArray *runs = twoColumn[@"subtitle"][@"runs"];
             id first = [runs isKindOfClass:NSArray.class] && runs.count ? runs[0][@"text"] : nil;
