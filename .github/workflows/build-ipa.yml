@@ -98,7 +98,11 @@ jobs:
               print(plistlib.loads(archive.read(info))['CFBundleShortVersionString'])
           PY
           )"
-          output="YTMACE_${tweak_version}_YouTubeMusic_${music_version}.ipa"
+          if [ "${{ matrix.target.label }}" = "ios16" ]; then
+            output="YTMACE_${tweak_version}_YouTubeMusic_iOS16_${music_version}.ipa"
+          else
+            output="YTMACE_${tweak_version}_YouTubeMusic_${music_version}.ipa"
+          fi
           bash Scripts/sideload-repack.sh YouTubeMusic.ipa deb-root/var/jb/Library/MobileSubstrate/DynamicLibraries/YTMACE.dylib "$output"
           bash Tools/verify-artifacts.sh deb-root/var/jb/Library/MobileSubstrate/DynamicLibraries/YTMACE.dylib "$output"
           echo "ipa=$output" >> "$GITHUB_OUTPUT"

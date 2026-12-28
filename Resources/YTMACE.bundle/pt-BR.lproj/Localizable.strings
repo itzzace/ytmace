@@ -1402,3 +1402,13 @@
 "Couldn't save the cover" = "Não foi possível salvar a capa";
 "Translate Lyrics" = "Traduzir letras";
 "The Translate button in Lyrics shows a translation under each line, using Google Translate." = "O botão Traduzir da letra mostra uma tradução abaixo de cada linha, com o Google Tradutor.";
+"Grouped" = "Agrupados";
+"Individual" = "Individuais";
+"Everything" = "Tudo";
+"Settings Only" = "Somente ajustes";
+"Audio Quality" = "Qualidade do áudio";
+"Lower quality makes smaller files." = "Qualidade menor gera arquivos menores.";
+"Medium" = "Média";
+"Low" = "Baixa";
+"Some songs didn't load. Try again to get them all." = "Algumas músicas não carregaram. Tente de novo para obter todas.";
+"Some videos didn't load. Try again to get them all." = "Alguns vídeos não carregaram. Tente de novo para obter todos.";

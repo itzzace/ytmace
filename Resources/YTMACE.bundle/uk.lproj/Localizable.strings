@@ -1401,3 +1401,13 @@
 "Couldn't save the cover" = "Не вдалося зберегти обкладинку";
 "Translate Lyrics" = "Перекладати тексти пісень";
 "The Translate button in Lyrics shows a translation under each line, using Google Translate." = "Кнопка «Перекласти» в тексті пісні показує переклад під кожним рядком через Google Перекладач.";
+"Grouped" = "Разом";
+"Individual" = "Окремо";
+"Everything" = "Усе";
+"Settings Only" = "Лише налаштування";
+"Audio Quality" = "Якість звуку";
+"Lower quality makes smaller files." = "Що нижча якість, то менші файли.";
+"Medium" = "Середня";
+"Low" = "Низька";
+"Some songs didn't load. Try again to get them all." = "Деякі пісні не завантажилися. Спробуйте ще раз, щоб отримати всі.";
+"Some videos didn't load. Try again to get them all." = "Деякі відео не завантажилися. Спробуйте ще раз, щоб отримати всі.";

@@ -876,8 +876,248 @@ static void YTMACETopMoveToSuperview(UIView *receiver, SEL selector) {
     YTMACETopRefreshSoon(receiver);
 }
 
+
+// Music's own top bar (YTMNavigationBarView): its buttons sit directly in the
+// bar. Top Bar Buttons: 0 Off, 1 Grouped (one capsule per side), 2 Individual
+// (each button inside its own circle, so both stretch when it's pressed). An
+// old YES reads as Grouped.
+static IMP OriginalMusicNavLayout;
+static const void *YTMACEMusicNavGlassAssociation = &YTMACEMusicNavGlassAssociation;
+
+static NSInteger YTMACEMusicTopGlassMode(void) {
+    if (!YTMACELiquidGlassAvailable()) return 0;
+    id value = YTMACEPreferenceObject(@"YTMACE.Preference.Glass.TopBar");
+    NSInteger mode = [value respondsToSelector:@selector(integerValue)] ? [value integerValue] : 0;
+    return mode == 1 || mode == 2 ? mode : 0;
+}
+
+static UIVisualEffectView *YTMACEMusicNavGlass(NSMutableArray<UIVisualEffectView *> *pool, NSUInteger index) {
+    while (pool.count <= index) {
+        Class effectClass = NSClassFromString(@"UIGlassEffect");
+        SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
+        UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
+            ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0)
+            : [effectClass new];
+        UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
+        glass.userInteractionEnabled = NO;
+        glass.clipsToBounds = YES;
+        glass.layer.cornerCurve = kCACornerCurveContinuous;
+        [pool addObject:glass];
+    }
+    return pool[index];
+}
+
+static void YTMACEMusicNavPlace(UIView *bar, UIVisualEffectView *glass, CGRect frame, UIView *below) {
+    if (glass.superview != bar || [bar.subviews indexOfObjectIdenticalTo:glass] + 1 != [bar.subviews indexOfObjectIdenticalTo:below]) {
+        [bar insertSubview:glass belowSubview:below];
+    }
+    glass.hidden = NO;
+    glass.frame = frame;
+    glass.layer.cornerRadius = CGRectGetHeight(frame) * 0.5;
+}
+
+static const NSInteger YTMACEMusicNavWrapTag = 0x4D4E4157;
+
+static BOOL YTMACEIsMusicNavWrap(UIView *view) {
+    return view.tag == YTMACEMusicNavWrapTag && [view isKindOfClass:UIVisualEffectView.class];
+}
+
+// Takes a button's own glass away and puts the button back in the bar.
+static void YTMACEMusicNavUnwrap(UIView *bar, UIVisualEffectView *glass) {
+    for (UIView *item in glass.contentView.subviews.copy) {
+        CGRect frame = item.frame;
+        [bar addSubview:item];
+        item.frame = frame;
+    }
+    [glass removeFromSuperview];
+}
+
+// A pressed button can stretch past the bar. Under it the header cuts it off,
+// and in Library the chip row (a solid view) covers it. So while one is pressed
+// the bar goes on top and the header stops clipping; both are put back after,
+// since the header needs the clipping when it collapses on scroll.
+static const void *YTMACEMusicNavFreedAssociation = &YTMACEMusicNavFreedAssociation;
+static const void *YTMACEMusicNavPressAssociation = &YTMACEMusicNavPressAssociation;
+
+@interface YTMACEMusicNavPress : NSObject <UIGestureRecognizerDelegate>
+@end
+
+@implementation YTMACEMusicNavPress
+
++ (instancetype)shared {
+    static YTMACEMusicNavPress *shared;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ shared = [self new]; });
+    return shared;
+}
+
+- (void)pressed:(UILongPressGestureRecognizer *)press {
+    UIView *bar = press.view.superview;
+    if (bar == nil) return;
+    if (press.state == UIGestureRecognizerStateBegan) {
+        // A new press cancels the restore the last one scheduled.
+        objc_setAssociatedObject(bar, YTMACEMusicNavPressAssociation, [NSObject new], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        NSMutableArray<UIView *> *freed = objc_getAssociatedObject(bar, YTMACEMusicNavFreedAssociation);
+        if (freed == nil) {
+            freed = [NSMutableArray array];
+            objc_setAssociatedObject(bar, YTMACEMusicNavFreedAssociation, freed, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        bar.layer.zPosition = 1.0;
+        // The header only, not the page behind it.
+        for (UIView *view = bar.superview; view != nil && CGRectGetHeight(view.bounds) < 300.0; view = view.superview) {
+            if (!view.clipsToBounds) continue;
+            view.clipsToBounds = NO;
+            [freed addObject:view];
+        }
+    } else if (press.state == UIGestureRecognizerStateEnded || press.state == UIGestureRecognizerStateCancelled ||
+               press.state == UIGestureRecognizerStateFailed) {
+        // Give the glass time to spring back.
+        id token = objc_getAssociatedObject(bar, YTMACEMusicNavPressAssociation);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (objc_getAssociatedObject(bar, YTMACEMusicNavPressAssociation) != token) return;
+            NSMutableArray<UIView *> *freed = objc_getAssociatedObject(bar, YTMACEMusicNavFreedAssociation);
+            for (UIView *view in freed) view.clipsToBounds = YES;
+            [freed removeAllObjects];
+            bar.layer.zPosition = 0.0;
+        });
+    }
+}
+
+- (BOOL)gestureRecognizer:(__unused UIGestureRecognizer *)gesture
+    shouldRecognizeSimultaneouslyWithGestureRecognizer:(__unused UIGestureRecognizer *)other {
+    return YES;
+}
+
+@end
+
+static void YTMACEMusicNavWrap(UIView *bar, UIButton *button) {
+    UIView *around = button.superview.superview;
+    UIVisualEffectView *glass = around.superview == bar && YTMACEIsMusicNavWrap(around)
+        ? (UIVisualEffectView *)around : nil;
+    if (glass == nil) {
+        Class effectClass = NSClassFromString(@"UIGlassEffect");
+        SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
+        UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
+            ? ((id (*)(id, SEL, NSInteger))objc_msgSend)(effectClass, styleSelector, 0)
+            : [effectClass new];
+        SEL interactive = NSSelectorFromString(@"setInteractive:");
+        if ([effect respondsToSelector:interactive]) {
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(effect, interactive, YES);
+        }
+        glass = [[UIVisualEffectView alloc] initWithEffect:effect];
+        glass.tag = YTMACEMusicNavWrapTag;
+        UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc]
+            initWithTarget:YTMACEMusicNavPress.shared action:@selector(pressed:)];
+        press.minimumPressDuration = 0.0;
+        press.allowableMovement = CGFLOAT_MAX;
+        press.cancelsTouchesInView = NO;
+        press.delaysTouchesEnded = NO;
+        press.delegate = YTMACEMusicNavPress.shared;
+        [glass addGestureRecognizer:press];
+        glass.clipsToBounds = NO;
+        glass.layer.cornerCurve = kCACornerCurveContinuous;
+    }
+    const CGRect b = button.frame;
+    if (glass.superview != bar) [bar addSubview:glass];
+    if (button.superview != glass.contentView) {
+        [glass.contentView addSubview:button];
+        button.frame = b;
+    }
+    const CGFloat height = MIN(MAX(40.0, CGRectGetHeight(b) - 4.0), 44.0);
+    const CGFloat width = MAX(height, CGRectGetWidth(b) - 4.0);
+    const CGRect frame = CGRectMake(CGRectGetMidX(b) - width * 0.5, CGRectGetMidY(b) - height * 0.5, width, height);
+    // Center and bounds, not frame: the glass is scaled while it's pressed.
+    const CGPoint center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
+    if (!CGPointEqualToPoint(glass.center, center)) glass.center = center;
+    if (!CGSizeEqualToSize(glass.bounds.size, frame.size)) glass.bounds = CGRectMake(0.0, 0.0, width, height);
+    glass.layer.cornerRadius = height * 0.5;
+    // The inside keeps the bar's coordinates, so Music can keep placing its buttons.
+    CGRect content = glass.contentView.bounds;
+    if (!CGPointEqualToPoint(content.origin, frame.origin)) {
+        content.origin = frame.origin;
+        glass.contentView.bounds = content;
+    }
+}
+
+static void YTMACEUpdateMusicNav(UIView *bar) {
+    NSMutableArray<UIVisualEffectView *> *pool = objc_getAssociatedObject(bar, YTMACEMusicNavGlassAssociation);
+    NSInteger mode = YTMACEMusicTopGlassMode();
+    // Glass whose button is gone or hidden, or all of it when not Individual.
+    for (UIView *subview in bar.subviews.copy) {
+        if (!YTMACEIsMusicNavWrap(subview)) continue;
+        UIView *item = ((UIVisualEffectView *)subview).contentView.subviews.firstObject;
+        if (mode != 2 || item == nil || item.hidden || item.alpha <= 0.01) {
+            YTMACEMusicNavUnwrap(bar, (UIVisualEffectView *)subview);
+        }
+    }
+    if (mode == 0) {
+        for (UIVisualEffectView *glass in pool) [glass removeFromSuperview];
+        return;
+    }
+    if (pool == nil) {
+        pool = [NSMutableArray array];
+        objc_setAssociatedObject(bar, YTMACEMusicNavGlassAssociation, pool, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    NSMutableArray<UIButton *> *left = [NSMutableArray array], *right = [NSMutableArray array];
+    CGFloat width = CGRectGetWidth(bar.bounds);
+    for (UIView *child in bar.subviews) {
+        UIView *subview = YTMACEIsMusicNavWrap(child)
+            ? ((UIVisualEffectView *)child).contentView.subviews.firstObject : child;
+        if (![subview isKindOfClass:UIButton.class]) continue;
+        CGSize size = subview.bounds.size;
+        // Icon buttons only: page titles like "Library" are buttons too.
+        if (size.height > 64.0 || size.width > 64.0 || !YTMACEButtonHasContent((UIButton *)subview)) continue;
+        [(CGRectGetMidX(subview.frame) < width * 0.5 ? left : right) addObject:(UIButton *)subview];
+    }
+    NSComparator byX = ^NSComparisonResult(UIView *a, UIView *b) {
+        return CGRectGetMinX(a.frame) < CGRectGetMinX(b.frame) ? NSOrderedAscending : NSOrderedDescending;
+    };
+    [left sortUsingComparator:byX];
+    [right sortUsingComparator:byX];
+    NSUInteger used = 0;
+    const CGFloat side = 40.0;
+    for (NSArray<UIButton *> *group in @[left, right]) {
+        if (group.count == 0) continue;
+        if (mode == 1) {
+            CGRect frame = CGRectNull;
+            for (UIButton *button in group) frame = CGRectUnion(frame, button.frame);
+            CGFloat height = MIN(MAX(side, CGRectGetHeight(frame)), 44.0);
+            frame = CGRectMake(CGRectGetMinX(frame) - 2.0, CGRectGetMidY(frame) - height * 0.5,
+                               CGRectGetWidth(frame) + 4.0, height);
+            UIView *below = group.firstObject;
+            for (UIButton *button in group) {
+                if ([bar.subviews indexOfObjectIdenticalTo:button] < [bar.subviews indexOfObjectIdenticalTo:below]) below = button;
+            }
+            YTMACEMusicNavPlace(bar, YTMACEMusicNavGlass(pool, used++), frame, below);
+            continue;
+        }
+        for (UIButton *button in group) YTMACEMusicNavWrap(bar, button);
+    }
+    for (NSUInteger i = used; i < pool.count; i++) [pool[i] removeFromSuperview];
+}
+
+static void YTMACEMusicNavLayout(UIView *receiver, SEL selector) {
+    if (OriginalMusicNavLayout != NULL) ((void (*)(id, SEL))OriginalMusicNavLayout)(receiver, selector);
+    YTMACEUpdateMusicNav(receiver);
+}
+
 __attribute__((constructor)) static void YTMACEInstallGlassChrome(void) {
     if (!YTMACELiquidGlassAvailable()) return;
+    YTMACEInstallInstanceHook(@"YTMNavigationBarView", @"layoutSubviews",
+                              (IMP)YTMACEMusicNavLayout, &OriginalMusicNavLayout);
+    [NSNotificationCenter.defaultCenter addObserverForName:YTMACEPreferencesDidChangeNotification object:nil
+        queue:NSOperationQueue.mainQueue usingBlock:^(__unused NSNotification *note) {
+            for (UIWindow *window in UIApplication.sharedApplication.windows) {
+                NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:window];
+                Class bar = NSClassFromString(@"YTMNavigationBarView");
+                while (queue.count != 0) {
+                    UIView *view = queue.firstObject;
+                    [queue removeObjectAtIndex:0];
+                    if (bar != Nil && [view isKindOfClass:bar]) [view setNeedsLayout];
+                    else [queue addObjectsFromArray:view.subviews];
+                }
+            }
+        }];
     YTMACEInstallInstanceHook(@"YTLightweightQTMButton", @"setBackgroundColor:",
                               (IMP)YTMACEQTMSetBackground, &OriginalQTMSetBackground);
     YTMACEInstallInstanceHook(@"YTLightweightQTMButton", @"touchesBegan:withEvent:",

@@ -115,6 +115,7 @@ static BOOL YTMACEBarHasOfflineButton(UIView *view) {
 static IMP OriginalResetRight;
 static void YTMACEResetRight(UIView *self, SEL _cmd) {
     if (OriginalResetRight != NULL) ((void (*)(id, SEL))OriginalResetRight)(self, _cmd);
+    [self setNeedsLayout]; // clears the glass of the buttons that just left
     // The button can be added back right after a reset, so check a bit later.
     __weak UIView *weakBar = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -336,10 +337,14 @@ static void YTMACEFeedbackSetHidden(UIView *self, SEL _cmd, BOOL hidden) {
 
 // Pages now run under the glass bar; pad their end so the last row can
 // scroll clear of it.
+double YTMACEStickyInsetAdded(void) {
+    return YTMACETabBarOwnGlass() ? 82.0 : 0.0;
+}
+
 static IMP OriginalStickyBottomInset;
 static double YTMACEStickyBottomInset(id self, SEL _cmd) {
     double inset = OriginalStickyBottomInset ? ((double (*)(id, SEL))OriginalStickyBottomInset)(self, _cmd) : 0.0;
-    return YTMACETabBarOwnGlass() ? inset + 82.0 : inset;
+    return inset + YTMACEStickyInsetAdded();
 }
 
 // Mini player as a floating glass capsule above the tab bar.
