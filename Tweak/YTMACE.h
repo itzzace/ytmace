@@ -37,6 +37,7 @@ void YTMACECaptionsSnapshot(id player);
 void YTMACECaptionsRestore(id player);
 void YTMACEInstallSleepTimerHooks(void);
 void YTMACEPauseYouTubePlayer(void);
+void YTMACENoteAppPlayerTime(double time);
 void YTMACESetShortsOverlayFullscreen(UIView *overlay, BOOL fullscreen);
 void YTMACESetShortsElementsFullscreen(UIView *container, BOOL fullscreen);
 UIView *YTMACEShortsContainerForView(UIView *view, UIView *fallbackRoot);
