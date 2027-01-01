@@ -1,0 +1,18 @@
+Origin: YTMACE
+Label: YTMACE
+Suite: stable
+Version: 1.0
+Codename: ios
+Architectures: iphoneos-arm64 iphoneos-arm64e
+Components: main
+Description: YTMACE - open-source YouTube Music enhancement for iOS
+Date: Fri, 01 Jan 2027 22:03:02 GMT
+MD5Sum:
+ e776b3fe2f3d7b2b97b6c5f276515bfb 9976 Packages
+ e9c4b05b68add8eb584f8f75574509c9 2076 Packages.gz
+SHA1:
+ 790f6b32f5862e7b94d7754e6913cfc79ca1af2e 9976 Packages
+ 1590f8712193de3ec2582523df7133e14a4d82bd 2076 Packages.gz
+SHA256:
+ d06c400b1cad26e51be1e52d691e21e8d5689a749625c6665cd774c8d4cfe2e9 9976 Packages
+ 83e7c8ac4ad9ccff3d8f8009b54b4de4f59deb0c6dd6dd29e779732b1457ff3f 2076 Packages.gz
