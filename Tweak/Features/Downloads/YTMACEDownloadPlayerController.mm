@@ -523,6 +523,15 @@ static void YTMACEStoreCompleted(NSURL *URL, NSTimeInterval duration,
     [self releaseRemoteCommandsKeepingInfo:YES];
 }
 
+- (BOOL)hasControls {
+    return self.remoteTargets != nil && self.currentURL != nil;
+}
+
+- (void)handOverControls {
+    if (self.player.rate != 0.0f) [self pause];
+    [self releaseRemoteCommandsKeepingInfo:YES];
+}
+
 - (void)releaseRemoteCommands {
     [self releaseRemoteCommandsKeepingInfo:NO];
 }

@@ -101,6 +101,7 @@ void YTMACEInstallMusicPlayerHooks(void);
 void YTMACEInstallMusicInterfaceHooks(void);
 void YTMACEInstallMusicExtrasHooks(void);
 void YTMACEInstallMusicDownloadHooks(void);
+void YTMACEInstallMusicWatchHooks(void);
 void YTMACEPresentMusicDownloads(id _Nullable from);
 void YTMACESetLibraryDownloadsShown(id bar, BOOL shown);
 void YTMACEInstallMusicActionBarHooks(void);
